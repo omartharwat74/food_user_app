@@ -1,11 +1,19 @@
 import 'package:equatable/equatable.dart';
+import 'cart_address_issue.dart';
 import 'cart_item.dart';
+
+export 'cart_address_issue.dart';
 
 class CartStore extends Equatable {
   final int? id;
   final String? name;
   final String? image;
+  /// Branch address from `GET /cart` → `data.store` (Q6); "" when empty.
   final String? address;
+
+  /// Branch coordinates (Q6); null when the store has none.
+  final double? lat;
+  final double? lng;
   final num? deliveryFee;
   final num? minOrderAmount;
 
@@ -14,6 +22,8 @@ class CartStore extends Equatable {
     this.name,
     this.image,
     this.address,
+    this.lat,
+    this.lng,
     this.deliveryFee,
     this.minOrderAmount,
   });
@@ -24,6 +34,8 @@ class CartStore extends Equatable {
     name,
     image,
     address,
+    lat,
+    lng,
     deliveryFee,
     minOrderAmount,
   ];
@@ -37,11 +49,25 @@ class Cart extends Equatable {
   final CartStore? store;
   final List<CartItem> items;
   final double subtotal;
-  final double deliveryFee;
+
+  /// What will be charged for delivery (`summary.delivery`). Null when it is
+  /// not known yet (e.g. no address); never assumed to be 0 for delivery.
+  final double? deliveryFee;
   final double tax;
   final double discount;
   final double total;
   final bool isSelfPickup;
+
+  /// The `address_id` this cart was priced with (null = server default).
+  final int? pricedAddressId;
+
+  /// True when the server needs a delivery address before it can price the
+  /// cart (422 `cart_address_required`). The items are kept as they were.
+  final bool addressRequired;
+
+  /// Why delivery can't be priced for the address (outside the delivery
+  /// area, missing coordinates, ...). Non-null implies [addressRequired].
+  final CartAddressIssue? addressIssue;
 
   const Cart({
     required this.id,
@@ -56,6 +82,9 @@ class Cart extends Equatable {
     required this.discount,
     required this.total,
     this.isSelfPickup = false,
+    this.pricedAddressId,
+    this.addressRequired = false,
+    this.addressIssue,
   });
 
   const Cart.empty()
@@ -70,7 +99,10 @@ class Cart extends Equatable {
       tax = 0.0,
       discount = 0.0,
       total = 0.0,
-      isSelfPickup = false;
+      isSelfPickup = false,
+      pricedAddressId = null,
+      addressRequired = false,
+      addressIssue = null;
 
   Cart copyWith({
     String? id,
@@ -85,6 +117,11 @@ class Cart extends Equatable {
     double? discount,
     double? total,
     bool? isSelfPickup,
+    int? pricedAddressId,
+    bool? addressRequired,
+    CartAddressIssue? addressIssue,
+    bool clearAddressIssue = false,
+    bool clearDeliveryFee = false,
   }) {
     return Cart(
       id: id ?? this.id,
@@ -94,11 +131,16 @@ class Cart extends Equatable {
       store: store ?? this.store,
       items: items ?? this.items,
       subtotal: subtotal ?? this.subtotal,
-      deliveryFee: deliveryFee ?? this.deliveryFee,
+      deliveryFee: clearDeliveryFee ? null : (deliveryFee ?? this.deliveryFee),
       tax: tax ?? this.tax,
       discount: discount ?? this.discount,
       total: total ?? this.total,
       isSelfPickup: isSelfPickup ?? this.isSelfPickup,
+      pricedAddressId: pricedAddressId ?? this.pricedAddressId,
+      addressRequired: addressRequired ?? this.addressRequired,
+      addressIssue: clearAddressIssue
+          ? null
+          : (addressIssue ?? this.addressIssue),
     );
   }
 
@@ -116,5 +158,8 @@ class Cart extends Equatable {
     discount,
     total,
     isSelfPickup,
+    pricedAddressId,
+    addressRequired,
+    addressIssue,
   ];
 }

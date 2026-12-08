@@ -49,7 +49,7 @@ class OrderConfirmationScreen extends StatelessWidget {
                 height: 50,
                 child: ElevatedButton(
                   onPressed: () {
-                    context.go(RouteNames.orderTrackingFor(orderId));
+                    context.go(RouteNames.orderDetailFor(orderId));
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,

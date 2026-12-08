@@ -2,7 +2,6 @@ import 'package:food_user_app/features/payment/domain/entities/payment_card.dart
 
 class PaymentCardDto {
   final String id;
-  final String? cardNumber;
   final String? cardNumberMasked;
   final String? lastFour;
   final String? expiryDate;
@@ -11,7 +10,6 @@ class PaymentCardDto {
 
   const PaymentCardDto({
     required this.id,
-    this.cardNumber,
     this.cardNumberMasked,
     this.lastFour,
     this.expiryDate,
@@ -21,8 +19,8 @@ class PaymentCardDto {
 
   factory PaymentCardDto.fromJson(Map<String, dynamic> json) {
     return PaymentCardDto(
+      // `card_number` is no longer returned and is never read.
       id: json['id']?.toString() ?? '',
-      cardNumber: json['card_number']?.toString(),
       cardNumberMasked: json['card_number_masked']?.toString(),
       lastFour: (json['last_four'] ?? json['last4'])?.toString(),
       expiryDate: (json['expiry_date'] ?? json['exp_date'])?.toString(),
@@ -55,8 +53,7 @@ class PaymentCardDto {
       gateway: null,
       brand: 'Card',
       last4: lastFour,
-      cardNumber: cardNumber,
-
+      maskedNumber: cardNumberMasked,
       expMonth: expMonth,
       expYear: expYear,
       isDefault: false,

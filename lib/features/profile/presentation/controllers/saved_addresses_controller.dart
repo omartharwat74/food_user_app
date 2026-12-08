@@ -125,36 +125,26 @@ class SavedAddressesController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> selectAddress(String id) async {
-    if (_selectedAddressId == id || !_addresses.any((item) => item.id == id)) {
-      return true;
-    }
-    final previousId = _selectedAddressId;
+  /// Chooses the delivery address for the current session (cart, checkout,
+  /// home header). Local state only: nothing is sent to the server. The
+  /// selected id is what must be sent with `GET /cart` and `POST /orders`.
+  void selectAddress(String id) {
+    if (_selectedAddressId == id || addressById(id) == null) return;
     _selectedAddressId = id;
-    _addresses = [
-      for (final address in _addresses)
-        address.copyWith(isDefault: address.id == id),
-    ];
-    _lastError = null;
     notifyListeners();
+  }
 
-    final result = await setDefaultAddressUseCase(id);
-    return result.fold(
-      (failure) {
-        _lastError = failure;
-        _selectedAddressId = previousId;
-        _addresses = [
-          for (final address in _addresses)
-            address.copyWith(isDefault: address.id == previousId),
-        ];
-        notifyListeners();
-        return false;
-      },
-      (_) async {
-        await loadAddresses();
-        return true;
-      },
-    );
+  /// Makes [id] the user's default address on the server
+  /// (`PUT user-addresses/edit` with `is_default=true`). Only called from the
+  /// explicit "make default" action in the address book.
+  Future<bool> setDefaultAddress(String id) async {
+    if (addressById(id) == null) return false;
+    final ok = await _mutate(() async {
+      final result = await setDefaultAddressUseCase(id);
+      result.fold((f) => throw f, (_) => null);
+    });
+    if (ok) selectAddress(id);
+    return ok;
   }
 
   Future<bool> addAddress(SavedAddressInput input) async {
@@ -178,13 +168,11 @@ class SavedAddressesController extends ChangeNotifier {
   }
 
   Future<bool> deleteAddress(String id) async {
+    // The server promotes the newest remaining address to default when the
+    // default one is deleted; the reload in _mutate picks that up.
     return _mutate(() async {
-      final wasSelected = _selectedAddressId == id;
       final result = await deleteAddressUseCase(id);
       result.fold((f) => throw f, (_) => null);
-      if (wasSelected && _addresses.isNotEmpty && _selectedAddressId == null) {
-        await selectAddress(_addresses.first.id);
-      }
     });
   }
 
@@ -214,55 +202,29 @@ class SavedAddressesController extends ChangeNotifier {
       return;
     }
 
-    final defaultAddress = _addresses.where((address) => address.isDefault);
+    // Keep the session's choice if it still exists; otherwise fall back to
+    // the server default (returned first), then to the first address.
     final currentStillExists =
         _selectedAddressId != null && addressById(_selectedAddressId!) != null;
-    _selectedAddressId = defaultAddress.isNotEmpty
-        ? defaultAddress.first.id
-        : currentStillExists
-        ? _selectedAddressId
+    if (currentStillExists) return;
+    final defaults = _addresses.where((address) => address.isDefault);
+    _selectedAddressId = defaults.isNotEmpty
+        ? defaults.first.id
         : _addresses.first.id;
   }
 
   SavedAddress _mapAddressToSavedAddress(Address address) {
-    final loc = '${address.city}, ${address.neighborhood}';
-
-    final type = address.addressType.toLowerCase();
-    String titleAr = address.label;
-    String titleEn = address.label;
-
-    if (type == 'primary' || type == 'home') {
-      titleAr = 'المنزل';
-      titleEn = 'Home';
-    } else if (type == 'work') {
-      titleAr = 'العمل';
-      titleEn = 'Work';
-    } else if (type == 'other' || type == 'office') {
-      titleAr = 'المكتب';
-      titleEn = 'Office';
-    } else if (type == 'apartment') {
-      titleAr = 'الشقة';
-      titleEn = 'Apartment';
-    }
-
     return SavedAddress(
       id: address.id,
-      titleAr: titleAr,
-      titleEn: titleEn,
-      detailsAr: address.fullAddress,
-      detailsEn: address.fullAddress,
-      locationAr: loc,
-      locationEn: loc,
+      name: address.label,
+      fullAddress: address.fullAddress,
       latitude: address.lat,
       longitude: address.lng,
-      fullAddress: address.fullAddress,
-      city: address.city,
-      neighborhood: address.neighborhood,
       streetNumber: address.streetNumber,
       buildingNumber: address.buildingNumber,
       floor: address.floor,
       apartment: address.apartment,
-      addressType: address.addressType,
+      addressType: SavedAddress.normalizeType(address.addressType),
       isDefault: address.isDefault,
     );
   }
@@ -273,8 +235,6 @@ class SavedAddressesController extends ChangeNotifier {
       fullAddress: input.fullAddress,
       lat: input.lat,
       lng: input.lng,
-      city: input.city,
-      neighborhood: input.neighborhood,
       streetNumber: input.streetNumber,
       buildingNumber: input.buildingNumber,
       floor: input.floor,

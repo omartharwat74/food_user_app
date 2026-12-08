@@ -11,6 +11,7 @@ import 'package:food_user_app/features/checkout/domain/entities/map_picker_resul
 import 'package:food_user_app/features/profile/domain/models/saved_address.dart';
 import 'package:food_user_app/features/profile/presentation/controllers/saved_addresses_controller.dart';
 import 'package:food_user_app/features/profile/presentation/controllers/saved_addresses_scope.dart';
+import 'package:food_user_app/features/profile/presentation/widgets/address_type_icon.dart';
 import 'package:food_user_app/l10n/app_localizations.dart';
 import 'package:food_user_app/core/widgets/app_directional_icons.dart';
 
@@ -108,25 +109,11 @@ class _CheckoutAddressList extends StatelessWidget {
         return _CheckoutAddressCard(
           address: address,
           selected: address.id == controller.selectedAddressId,
-          onTap: () async {
-            final ok = await controller.selectAddress(address.id);
-            if (!context.mounted) return;
-            if (!ok) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(l10n.authErrorRequestFailed)),
-              );
-              return;
-            }
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(l10n.checkoutAddressUpdated)),
-            );
-            context.pop(
-              MapPickerResult(
-                latitude: address.latitude,
-                longitude: address.longitude,
-                address: address.location(locale),
-              ),
-            );
+          // Choosing an address for this order is local state only; the
+          // server default is changed from the address book.
+          onTap: () {
+            controller.selectAddress(address.id);
+            context.pop(address.id);
           },
         );
       },
@@ -244,10 +231,8 @@ class _CheckoutAddressCard extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Image.asset(
-                        address.iconAsset,
-                        width: 20,
-                        height: 20,
+                      AddressTypeIcon(
+                        type: address.addressType,
                         color: AppColors.primary,
                       ),
                       const SizedBox(width: 4),
@@ -300,10 +285,7 @@ class _CheckoutAddressCard extends StatelessWidget {
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
-                          (address.fullAddress != null &&
-                                  address.fullAddress!.trim().isNotEmpty)
-                              ? address.fullAddress!.trim()
-                              : address.location(locale),
+                          address.fullAddress.trim(),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.start,

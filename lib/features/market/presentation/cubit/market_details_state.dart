@@ -1,7 +1,6 @@
 import 'package:equatable/equatable.dart';
 import '../../domain/entities/market.dart';
 import '../../domain/entities/market_category.dart';
-import '../../domain/entities/market_offer.dart';
 
 abstract class MarketDetailsState extends Equatable {
   const MarketDetailsState();
@@ -21,28 +20,26 @@ class MarketDetailsLoading extends MarketDetailsState {
 class MarketDetailsLoaded extends MarketDetailsState {
   final Market market;
   final List<MarketCategory> categories;
-  final List<MarketOffer> offers;
+  // LEGACY (C15): `final List<MarketOffer> offers;` removed — offers
+  // endpoint is dead. See the note at the end of market_details_cubit.dart.
 
   const MarketDetailsLoaded({
     required this.market,
     required this.categories,
-    required this.offers,
   });
 
   MarketDetailsLoaded copyWith({
     Market? market,
     List<MarketCategory>? categories,
-    List<MarketOffer>? offers,
   }) {
     return MarketDetailsLoaded(
       market: market ?? this.market,
       categories: categories ?? this.categories,
-      offers: offers ?? this.offers,
     );
   }
 
   @override
-  List<Object?> get props => [market, categories, offers];
+  List<Object?> get props => [market, categories];
 }
 
 class MarketDetailsNotFound extends MarketDetailsState {

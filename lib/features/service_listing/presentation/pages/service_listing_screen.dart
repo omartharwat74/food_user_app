@@ -248,6 +248,7 @@ class _ServiceListingScreenState extends State<ServiceListingScreen> {
                                                 s.prepTimeFrom ?? 0,
                                             deliveryTimeMax: s.prepTimeTo ?? 0,
                                             deliveryFee: 0.0,
+                                            minOrderAmount: s.minOrderAmount?.toDouble(),
                                             isFavorited: false,
                                             isMajor: true,
                                             availability: s.availability,

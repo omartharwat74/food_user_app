@@ -2,7 +2,6 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:food_user_app/core/utils/store_address_cache.dart';
 import 'package:food_user_app/features/cart/domain/entities/cart.dart';
 import 'package:food_user_app/features/cart/presentation/cubit/cart_cubit.dart';
 import 'package:food_user_app/features/cart/presentation/cubit/cart_state.dart';
@@ -13,7 +12,6 @@ import 'package:food_user_app/features/profile/presentation/controllers/saved_ad
 import 'package:food_user_app/features/profile/presentation/controllers/saved_addresses_scope.dart';
 import 'package:food_user_app/features/restaurant/domain/entities/restaurant.dart';
 import 'package:food_user_app/features/restaurant/presentation/cubit/restaurant_detail_cubit.dart';
-import 'package:food_user_app/features/store/presentation/cubit/store_detail_cubit.dart';
 import 'package:food_user_app/l10n/app_localizations.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -44,7 +42,6 @@ void main() {
   );
 
   setUp(() {
-    StoreAddressCache.clear();
     mockCheckoutCubit = MockCheckoutCubit();
     mockCartCubit = MockCartCubit();
     mockAddressesController = MockSavedAddressesController();
@@ -251,7 +248,7 @@ void main() {
       expect(find.text('تغيير العنوان'), findsNothing);
     });
 
-    testWidgets('falls back to StoreDetailCubit.lastLoadedStore address when cart address is null', (tester) async {
+    testWidgets('never uses RestaurantDetailCubit.lastLoadedRestaurant (another store) for the branch address', (tester) async {
       const cartWithoutAddress = Cart(
         id: 'cart-1',
         restaurantId: 'rest-1',
@@ -270,10 +267,10 @@ void main() {
         const CartState.loaded(cart: cartWithoutAddress),
       );
 
-      // Set lastLoadedStore in StoreDetailCubit
-      StoreDetailCubit.lastLoadedStore = const Restaurant(
-        id: '1',
-        name: 'عز الشام',
+      // The last store the user opened is a different store.
+      RestaurantDetailCubit.lastLoadedRestaurant = const Restaurant(
+        id: '99',
+        name: 'متجر آخر',
         cuisineType: 'وجبات سريعة',
         coverImageUrl: '',
         rating: 4.5,
@@ -291,15 +288,14 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('شارع الثورة، مصر الجديدة'), findsOneWidget);
+      expect(find.text('شارع الثورة، مصر الجديدة'), findsNothing);
+      expect(find.text('عنوان الفرع :'), findsOneWidget);
 
-      StoreDetailCubit.lastLoadedStore = null;
+      RestaurantDetailCubit.lastLoadedRestaurant = null;
     });
 
     testWidgets('shows loading skeleton when address is not yet loaded and no cached address exists', (tester) async {
-      StoreDetailCubit.lastLoadedStore = null;
       RestaurantDetailCubit.lastLoadedRestaurant = null;
-      StoreAddressCache.clear();
 
       const cartWithoutAddress = Cart(
         id: 'cart-1',
@@ -331,55 +327,23 @@ void main() {
       expect(find.text('عنوان الفرع :'), findsOneWidget);
     });
 
-    testWidgets('uses cached store address instantly when available in StoreAddressCache', (tester) async {
-      StoreDetailCubit.lastLoadedStore = null;
-      RestaurantDetailCubit.lastLoadedRestaurant = null;
-      StoreAddressCache.set('rest-1', 'مدينتي، القاهرة');
-
-      const cartWithoutAddress = Cart(
-        id: 'cart-1',
-        restaurantId: 'rest-1',
-        restaurantName: 'شاورما الريم',
-        restaurantAddress: null,
-        items: [],
-        subtotal: 100.0,
-        deliveryFee: 0.0,
-        tax: 14.0,
-        discount: 0.0,
-        total: 114.0,
-        isSelfPickup: true,
-      );
-
-      when(() => mockCartCubit.state).thenReturn(
-        const CartState.loaded(cart: cartWithoutAddress),
-      );
-
-      await tester.pumpWidget(
-        buildTestableWidget(
-          const CheckoutScreen(isSelfPickup: true),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.text('مدينتي، القاهرة'), findsOneWidget);
-    });
-
-    testWidgets('hides delivery fee row when deliveryFee is 0 even if isSelfPickup is false', (tester) async {
-      const freeDeliveryCart = Cart(
+    testWidgets('shows "—" for an unpriced delivery fee instead of hiding it or showing 0', (tester) async {
+      const unpricedCart = Cart(
         id: 'cart-1',
         restaurantId: 'rest-1',
         restaurantName: 'عز الشام',
         items: [],
         subtotal: 100.0,
-        deliveryFee: 0.0, // 0 delivery fee
+        deliveryFee: null,
         tax: 14.0,
         discount: 0.0,
         total: 114.0,
         isSelfPickup: false,
+        addressRequired: true,
       );
 
       when(() => mockCartCubit.state).thenReturn(
-        const CartState.loaded(cart: freeDeliveryCart),
+        const CartState.loaded(cart: unpricedCart),
       );
 
       await tester.pumpWidget(
@@ -389,13 +353,12 @@ void main() {
       );
       await tester.pump();
 
-      // Tap total to expand summary
       final totalFinder = find.byIcon(Icons.keyboard_arrow_up);
       await tester.tap(totalFinder);
       await tester.pumpAndSettle();
 
-      // 'التوصيل' should NOT appear because deliveryFee == 0
-      expect(find.text('التوصيل'), findsNothing);
+      expect(find.text('التوصيل'), findsOneWidget);
+      expect(find.text('—'), findsOneWidget);
     });
   });
 }

@@ -23,12 +23,22 @@ class AddressRepositoryImpl implements AddressRepository {
     apartment: r.apartment,
     lat: r.lat,
     lng: r.lng,
-    type: r.addressType?.toLowerCase() == 'primary'
-        ? 'primary'
-        : r.addressType?.toLowerCase() == 'work'
-        ? 'work'
-        : 'other',
+    type: _toApiType(r.addressType),
+    isDefault: r.isDefault,
   );
+
+  /// `home` | `work` | `other`. Legacy `primary` maps to `home`.
+  static String _toApiType(String? type) {
+    switch (type?.trim().toLowerCase()) {
+      case 'home':
+      case 'primary':
+        return 'home';
+      case 'work':
+        return 'work';
+      default:
+        return 'other';
+    }
+  }
 
   @override
   Future<Either<Failure, List<Address>>> getAddresses() async {
@@ -57,9 +67,13 @@ class AddressRepositoryImpl implements AddressRepository {
     required AddressRequest request,
   }) async {
     try {
+      // Editing never sends `is_default: false`; another address becoming the
+      // default flips this one server-side.
       final dto = await remoteDataSource.updateAddress(
         id: id,
-        request: _toDto(request),
+        request: _toDto(
+          request.isDefault == true ? request : request.withoutDefault(),
+        ),
       );
       return Right(dto.toEntity());
     } catch (e) {

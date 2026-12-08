@@ -9,7 +9,8 @@ import 'package:food_user_app/core/utils/price_extension.dart';
 
 class CartSummary extends StatelessWidget {
   final double subtotal;
-  final double delivery;
+  /// Null when not priced yet (no delivery address).
+  final double? delivery;
   final double tax;
   final double discount;
   final double total;
@@ -75,11 +76,14 @@ class CartSummary extends StatelessWidget {
             label: l10n.orderSubtotal,
             value: l10n.cartPrice((subtotal).toFormattedPrice()),
           ),
-          if (!isSelfPickup && delivery > 0) ...[
+          if (!isSelfPickup) ...[
             const SizedBox(height: 12),
             _SummaryRow(
               label: l10n.orderDeliveryFee,
-              value: l10n.cartPrice((delivery).toFormattedPrice()),
+              // Unknown until the server prices it for an address.
+              value: delivery == null
+                  ? '—'
+                  : l10n.cartPrice(delivery!.toFormattedPrice()),
             ),
           ],
           const SizedBox(height: 12),

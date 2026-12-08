@@ -1,5 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+
+import 'package:food_user_app/core/di/injection_container.dart';
+import 'package:food_user_app/core/pagination/paged_list_cubit.dart';
+import 'package:food_user_app/core/pagination/paged_list_view.dart';
+import 'package:food_user_app/core/widgets/app_back_header.dart';
+import 'package:food_user_app/features/restaurant/domain/repositories/restaurant_repository.dart';
 
 import 'package:food_user_app/core/theme/app_colors.dart';
 import 'package:food_user_app/core/theme/app_radius.dart';
@@ -20,21 +27,6 @@ class RestaurantRateScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    debugPrint('--- RESTAURANT DATA DUMP ---');
-    debugPrint('ID: ${restaurant.id}');
-    debugPrint('Name: ${restaurant.name}');
-    debugPrint(
-      'Rating: ${restaurant.rating} (${restaurant.ratingCount} reviews)',
-    );
-    debugPrint('Delivery Fee: ${restaurant.deliveryFee}');
-    debugPrint(
-      'Delivery Time: ${restaurant.deliveryTimeMin} - ${restaurant.deliveryTimeMax}',
-    );
-    debugPrint('Address: ${restaurant.address}');
-    debugPrint('Reviews Count: ${restaurant.reviews.length}');
-    debugPrint('Rating Distribution: ${restaurant.ratingDistribution}');
-    debugPrint('-----------------------------');
-
     final copy = _RateCopy.of(context);
     final locale = Localizations.localeOf(context);
 
@@ -71,7 +63,14 @@ class RestaurantRateScreen extends StatelessWidget {
                     if (restaurant.reviewsHasMore)
                       Center(
                         child: TextButton(
-                          onPressed: () {},
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => RestaurantReviewsScreen(
+                                storeId: restaurant.id,
+                                title: copy.customerReviews,
+                              ),
+                            ),
+                          ),
                           child: Text(
                             AppLocalizations.of(context)!.seeAll,
                             style: AppTextStyles.body(context).copyWith(
@@ -360,6 +359,55 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
+/// All reviews of one store (C12):
+/// `GET /api/v1/reviews?store_id=&per_page=&page=`.
+class RestaurantReviewsScreen extends StatelessWidget {
+  const RestaurantReviewsScreen({
+    required this.storeId,
+    required this.title,
+    super.key,
+  });
+
+  final String storeId;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = Localizations.localeOf(context);
+    final repository = sl<RestaurantRepository>();
+
+    return BlocProvider<PagedListCubit<Review>>(
+      create: (_) => PagedListCubit<Review>(
+        (page) => repository.getStoreReviews(storeId, page: page),
+      )..refresh(),
+      child: Scaffold(
+        backgroundColor: AppColors.scaffoldBackground(context),
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              AppBackHeader(title: title),
+              Expanded(
+                child: PagedListView<Review>(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    8,
+                    AppSpacing.md,
+                    24,
+                  ),
+                  separator: const SizedBox.shrink(),
+                  itemBuilder: (context, review) =>
+                      _ReviewTile(review: review, locale: locale),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ReviewTile extends StatelessWidget {
   const _ReviewTile({required this.review, required this.locale});
 
@@ -468,7 +516,11 @@ class _RestaurantFacts extends StatelessWidget {
         ),
         _FactRow(
           label: copy.minimumOrder,
-          value: AppLocalizations.of(context)!.priceWithCurrency('0'),
+          value: (restaurant.minOrderAmount ?? 0) > 0
+              ? AppLocalizations.of(context)!.priceWithCurrency(
+                  restaurant.minOrderAmount!.toFormattedPrice(),
+                )
+              : AppLocalizations.of(context)!.priceWithCurrency('0'),
         ),
         _FactRow(
           label: copy.deliveryTime,

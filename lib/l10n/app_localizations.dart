@@ -311,7 +311,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteAccountConfirmationMessage.
   ///
   /// In en, this message translates to:
-  /// **'Delete account flow will be connected later.'**
+  /// **'Are you sure you want to delete your account? This can\'t be undone.'**
   String get deleteAccountConfirmationMessage;
 
   /// No description provided for @cancel.
@@ -2798,6 +2798,72 @@ abstract class AppLocalizations {
   /// **'Unable to locate address'**
   String get mapPickerFailedAddress;
 
+  /// No description provided for @mapPickerFailedAddressHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to locate this address. Move the map slightly to try again.'**
+  String get mapPickerFailedAddressHint;
+
+  /// No description provided for @mapPickerMyLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'My location'**
+  String get mapPickerMyLocation;
+
+  /// No description provided for @mapPickerLoadingServiceArea.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading the service area…'**
+  String get mapPickerLoadingServiceArea;
+
+  /// No description provided for @mapPickerNoServiceArea.
+  ///
+  /// In en, this message translates to:
+  /// **'There is no service area available right now.'**
+  String get mapPickerNoServiceArea;
+
+  /// No description provided for @mapPickerServiceAreaError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load the service area. Check your connection and try again.'**
+  String get mapPickerServiceAreaError;
+
+  /// No description provided for @mapPickerOutsideServiceArea.
+  ///
+  /// In en, this message translates to:
+  /// **'This spot is outside the service area ({city}). Delivery may not be available here.'**
+  String mapPickerOutsideServiceArea(String city);
+
+  /// No description provided for @mapPickerLocationServiceOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Location services are off. Turn them on to find where you are.'**
+  String get mapPickerLocationServiceOff;
+
+  /// No description provided for @mapPickerPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Location permission was denied. Tap \"My location\" to allow it.'**
+  String get mapPickerPermissionDenied;
+
+  /// No description provided for @mapPickerPermissionDeniedForever.
+  ///
+  /// In en, this message translates to:
+  /// **'Location permission is blocked. Enable it from the app settings.'**
+  String get mapPickerPermissionDeniedForever;
+
+  /// No description provided for @mapPickerEnableLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get mapPickerEnableLocation;
+
+  /// No description provided for @mapPickerOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get mapPickerOpenSettings;
+
   /// No description provided for @restaurantDetailsTitle.
   ///
   /// In en, this message translates to:
@@ -3089,7 +3155,7 @@ abstract class AppLocalizations {
   /// No description provided for @applyButton.
   ///
   /// In en, this message translates to:
-  /// **'Apply'**
+  /// **'Add'**
   String get applyButton;
 
   /// No description provided for @cartConflictTitle.
@@ -3422,11 +3488,77 @@ abstract class AppLocalizations {
   /// **'Work'**
   String get addressTypeWork;
 
-  /// No description provided for @addressTypeOffice.
+  /// No description provided for @addressTypeOther.
   ///
   /// In en, this message translates to:
-  /// **'Office'**
-  String get addressTypeOffice;
+  /// **'Other'**
+  String get addressTypeOther;
+
+  /// No description provided for @addressNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Address name'**
+  String get addressNameLabel;
+
+  /// No description provided for @addressNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Mom\'s house'**
+  String get addressNameHint;
+
+  /// No description provided for @addressSetAsDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Make this my default address'**
+  String get addressSetAsDefault;
+
+  /// No description provided for @addressDefaultBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get addressDefaultBadge;
+
+  /// No description provided for @addressMakeDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Make default'**
+  String get addressMakeDefault;
+
+  /// No description provided for @addressDefaultUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Default address updated'**
+  String get addressDefaultUpdated;
+
+  /// No description provided for @checkoutSelectAddressForDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a delivery address so we can calculate the delivery fee.'**
+  String get checkoutSelectAddressForDelivery;
+
+  /// No description provided for @checkoutAddressChangedReview.
+  ///
+  /// In en, this message translates to:
+  /// **'The delivery fee was updated for the selected address. Please review your order.'**
+  String get checkoutAddressChangedReview;
+
+  /// No description provided for @checkoutAddressOutsideDeliveryArea.
+  ///
+  /// In en, this message translates to:
+  /// **'This address is outside our delivery area. Choose another address.'**
+  String get checkoutAddressOutsideDeliveryArea;
+
+  /// No description provided for @checkoutAddressMissingCoordinates.
+  ///
+  /// In en, this message translates to:
+  /// **'This address has no map location. Edit it or choose another address.'**
+  String get checkoutAddressMissingCoordinates;
+
+  /// No description provided for @checkoutAddressNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'This address no longer exists. Choose another address.'**
+  String get checkoutAddressNotFound;
 
   /// No description provided for @checkoutWalletPayment.
   ///
@@ -3721,6 +3853,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New Cairo, Madinaty, Al Zuhour District'**
   String get defaultBranchAddress;
+
+  /// No description provided for @deleteAccountWalletWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Any balance in your wallet will be lost.'**
+  String get deleteAccountWalletWarning;
+
+  /// No description provided for @deleteAccountWalletBalanceWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Your wallet balance ({amount}) will be lost.'**
+  String deleteAccountWalletBalanceWarning(String amount);
+
+  /// No description provided for @mapPickerCheckingCoverage.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking delivery coverage…'**
+  String get mapPickerCheckingCoverage;
+
+  /// No description provided for @mapPickerCoveredRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery available — {region}'**
+  String mapPickerCoveredRegion(String region);
+
+  /// No description provided for @mapPickerNotCovered.
+  ///
+  /// In en, this message translates to:
+  /// **'We don\'t deliver to this spot yet. Move the pin inside the service area.'**
+  String get mapPickerNotCovered;
+
+  /// No description provided for @mapPickerCoverageCheckFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t verify delivery coverage for this spot.'**
+  String get mapPickerCoverageCheckFailed;
+
+  /// No description provided for @cartClearAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cart'**
+  String get cartClearAction;
+
+  /// No description provided for @cartClearTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cart?'**
+  String get cartClearTitle;
+
+  /// No description provided for @cartClearMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'All items will be removed from your cart. This can\'t be undone.'**
+  String get cartClearMessage;
 }
 
 class _AppLocalizationsDelegate

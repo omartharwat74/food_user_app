@@ -26,6 +26,7 @@ abstract class RestaurantDto with _$RestaurantDto {
     @JsonKey(name: 'prep_time_from') int? deliveryTimeMin,
     @JsonKey(name: 'prep_time_to') int? deliveryTimeMax,
     @JsonKey(name: 'delivery_fee') double? deliveryFee,
+    @JsonKey(name: 'min_order_amount') num? minOrderAmount,
     @IntBoolConverter() @JsonKey(name: 'is_favorited') bool? isFavorited,
     // Store-detail fields (new API snake_case)
     @JsonKey(name: 'logo') String? logoUrl,
@@ -105,6 +106,7 @@ extension RestaurantDtoMapper on RestaurantDto {
       deliveryTimeMin: deliveryTimeMin ?? 0,
       deliveryTimeMax: deliveryTimeMax ?? 0,
       deliveryFee: deliveryFee ?? 0.0,
+      minOrderAmount: minOrderAmount?.toDouble(),
       isFavorited: isFavorited ?? false,
       isAvailable: resolvedIsAvailable,
       isMajor: isMajor ?? false,

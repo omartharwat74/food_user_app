@@ -144,8 +144,8 @@ class _OrderHistoryViewState extends State<_OrderHistoryView> {
                       24,
                     ),
                     sliver: SliverList.separated(
-                      itemCount: state.orders.length +
-                          (state.isLoadingMore ? 1 : 0),
+                      itemCount:
+                          state.orders.length + (state.isLoadingMore ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (index >= state.orders.length) {
                           return const Padding(
@@ -220,46 +220,35 @@ class _OrderCard extends StatelessWidget {
       isSelfPickup: order.selfPickup,
     );
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _openOrderDetails(context),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceCard(context),
-          borderRadius: BorderRadius.circular(OrderHistoryScreen._cardRadius),
-          border: Border.all(color: AppColors.border(context), width: 0.5),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _OrderCardTopRow(order: order),
-            Divider(
-              height: 17,
-              thickness: 0.5,
-              color: AppColors.border(context),
-            ),
-            _OrderStatusRow(uiModel: uiModel),
-            if (uiModel.progressStep != null) ...[
-              const SizedBox(height: 16),
-              _OrderProgressBar(activeStep: uiModel.progressStep!),
-            ],
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                _OrderBadge(
-                  label: uiModel.badgeLabel,
-                  muted: uiModel.isClosed,
-                ),
-                _PrimaryActionButton(
-                  label: l10n.orderDetails,
-                  onTap: () => _openOrderDetails(context),
-                ),
-              ],
-            ),
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard(context),
+        borderRadius: BorderRadius.circular(OrderHistoryScreen._cardRadius),
+        border: Border.all(color: AppColors.border(context), width: 0.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _OrderCardTopRow(order: order),
+          Divider(height: 17, thickness: 0.5, color: AppColors.border(context)),
+          _OrderStatusRow(uiModel: uiModel),
+          if (uiModel.progressStep != null) ...[
+            const SizedBox(height: 16),
+            _OrderProgressBar(activeStep: uiModel.progressStep!),
           ],
-        ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _OrderBadge(label: uiModel.badgeLabel, muted: uiModel.isClosed),
+              _PrimaryActionButton(
+                label: l10n.orderDetails,
+                onTap: () => _openOrderDetails(context),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -357,10 +346,7 @@ class _OrderCardTopRow extends StatelessWidget {
           Container(
             width: 4,
             height: 4,
-            decoration: BoxDecoration(
-              color: dotColor,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
           ),
           const SizedBox(width: 4),
           Text(
@@ -515,12 +501,7 @@ class _OrderStatusIcon extends StatelessWidget {
         shape: BoxShape.circle,
       ),
       alignment: Alignment.center,
-      child: Image.asset(
-        iconAsset,
-        width: 30,
-        height: 30,
-        fit: BoxFit.contain,
-      ),
+      child: Image.asset(iconAsset, width: 30, height: 30, fit: BoxFit.contain),
     );
   }
 }

@@ -11,6 +11,7 @@ import 'package:food_user_app/features/profile/domain/models/saved_address.dart'
 import 'package:food_user_app/features/profile/presentation/controllers/saved_addresses_controller.dart';
 import 'package:food_user_app/features/profile/presentation/pages/add_edit_address_screen.dart';
 import 'package:food_user_app/features/profile/presentation/controllers/saved_addresses_scope.dart';
+import 'package:food_user_app/features/profile/presentation/widgets/address_type_icon.dart';
 import 'package:food_user_app/l10n/app_localizations.dart';
 import 'package:food_user_app/core/widgets/app_directional_icons.dart';
 import 'package:food_user_app/core/errors/failures.dart';
@@ -114,17 +115,14 @@ class _AddressBookBody extends StatelessWidget {
         final address = addresses[index];
         return _SavedAddressCard(
           address: address,
-          selected: address.id == controller.selectedAddressId,
-          onSelected: () async {
-            final ok = await controller.selectAddress(address.id);
+          isBusy: controller.isMutating,
+          onMakeDefault: () async {
+            final ok = await controller.setDefaultAddress(address.id);
             if (!context.mounted) return;
             if (ok) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(l10n.addressUpdatedDesignOnly)),
+                SnackBar(content: Text(l10n.addressDefaultUpdated)),
               );
-              if (context.canPop()) {
-                context.pop();
-              }
             } else {
               final failure = controller.lastError;
               final errorMessage = failure is Failure
@@ -238,63 +236,81 @@ class _AddressHeader extends StatelessWidget {
 class _SavedAddressCard extends StatelessWidget {
   const _SavedAddressCard({
     required this.address,
-    required this.selected,
-    required this.onSelected,
+    required this.isBusy,
+    required this.onMakeDefault,
     required this.onDelete,
   });
 
   final SavedAddress address;
-  final bool selected;
-  final VoidCallback onSelected;
+  final bool isBusy;
+  final VoidCallback onMakeDefault;
   final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final locale = Localizations.localeOf(context);
+    final isDefault = address.isDefault;
 
     return Material(
       color: AppColors.surfaceCard(context),
       borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onSelected,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
+      child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected
+              color: isDefault
                   ? AppColors.activeBorder(context)
                   : AppColors.border(context),
-              width: selected ? 1.5 : 0.5,
+              width: isDefault ? 1.5 : 0.5,
             ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Image.asset(
-                    address.iconAsset,
-                    width: 20,
-                    height: 20,
+                  AddressTypeIcon(
+                    type: address.addressType,
                     color: AppColors.primary,
                   ),
                   const SizedBox(width: 4),
-                  Text(
-                    address.title(locale),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.start,
-                    style: AppTextStyles.body(context).copyWith(
-                      color: AppColors.onSurface(context),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      height: 1.3,
+                  Flexible(
+                    child: Text(
+                      address.title(locale),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.start,
+                      style: AppTextStyles.body(context).copyWith(
+                        color: AppColors.onSurface(context),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        height: 1.3,
+                      ),
                     ),
                   ),
+                  const Spacer(),
+                  if (isDefault)
+                    _DefaultBadge(label: l10n.addressDefaultBadge)
+                  else
+                    TextButton(
+                      onPressed: isBusy ? null : onMakeDefault,
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 28),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        l10n.addressMakeDefault,
+                        style: AppTextStyles.textLink(context).copyWith(
+                          color: AppColors.primary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
                 ],
               ),
               const SizedBox(height: 8),
@@ -330,10 +346,7 @@ class _SavedAddressCard extends StatelessWidget {
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      (address.fullAddress != null &&
-                              address.fullAddress!.trim().isNotEmpty)
-                          ? address.fullAddress!.trim()
-                          : address.location(locale),
+                      address.fullAddress.trim(),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.start,
@@ -392,7 +405,6 @@ class _SavedAddressCard extends StatelessWidget {
             ],
           ),
         ),
-      ),
     );
   }
 
@@ -403,6 +415,38 @@ class _SavedAddressCard extends StatelessWidget {
       builder: (dialogContext) {
         return _DeleteAddressDialog(onDelete: onDelete);
       },
+    );
+  }
+}
+
+class _DefaultBadge extends StatelessWidget {
+  const _DefaultBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.star_rounded, size: 12, color: AppColors.primary),
+          const SizedBox(width: 3),
+          Text(
+            label,
+            style: AppTextStyles.caption(context).copyWith(
+              color: AppColors.primary,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

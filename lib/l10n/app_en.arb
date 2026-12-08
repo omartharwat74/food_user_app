@@ -35,7 +35,7 @@
   "englishLanguage": "English",
   "deleteAccountComingSoon": "Delete account flow is coming soon.",
   "deleteAccountConfirmationTitle": "Delete Account",
-  "deleteAccountConfirmationMessage": "Delete account flow will be connected later.",
+  "deleteAccountConfirmationMessage": "Are you sure you want to delete your account? This can't be undone.",
   "cancel": "Cancel",
   "confirm": "Confirm",
   "loginTitle": "Sign in!",
@@ -492,6 +492,24 @@
   "mapPickerLoadingAddress": "Locating address...",
   "mapPickerFallbackAddress": "Selected location on the map",
   "mapPickerFailedAddress": "Unable to locate address",
+  "mapPickerFailedAddressHint": "Unable to locate this address. Move the map slightly to try again.",
+  "mapPickerMyLocation": "My location",
+  "mapPickerLoadingServiceArea": "Loading the service area…",
+  "mapPickerNoServiceArea": "There is no service area available right now.",
+  "mapPickerServiceAreaError": "Couldn’t load the service area. Check your connection and try again.",
+  "mapPickerOutsideServiceArea": "This spot is outside the service area ({city}). Delivery may not be available here.",
+  "@mapPickerOutsideServiceArea": {
+    "placeholders": {
+      "city": {
+        "type": "String"
+      }
+    }
+  },
+  "mapPickerLocationServiceOff": "Location services are off. Turn them on to find where you are.",
+  "mapPickerPermissionDenied": "Location permission was denied. Tap \"My location\" to allow it.",
+  "mapPickerPermissionDeniedForever": "Location permission is blocked. Enable it from the app settings.",
+  "mapPickerEnableLocation": "Turn on",
+  "mapPickerOpenSettings": "Settings",
   "restaurantDetailsTitle": "Restaurant details",
   "restaurantDiscountSubtitle": "50% off selected products",
   "restaurantViewProducts": "View products",
@@ -560,7 +578,7 @@
   "profileEmailLabel": "Email: ",
   "profilePhoneLabel": "Phone: ",
   "currencyEgp": "EGP",
-  "applyButton": "Apply",
+  "applyButton": "Add",
   "cartConflictTitle": "Cart Conflict",
   "cartConflictMessage": "Adding items from a different restaurant will clear your current cart. Continue?",
   "noCategoriesAvailable": "No categories available",
@@ -616,7 +634,18 @@
   "deliveryToTitle": "Delivery to :",
   "addressTypeHome": "Home",
   "addressTypeWork": "Work",
-  "addressTypeOffice": "Office",
+  "addressTypeOther": "Other",
+  "addressNameLabel": "Address name",
+  "addressNameHint": "e.g. Mom's house",
+  "addressSetAsDefault": "Make this my default address",
+  "addressDefaultBadge": "Default",
+  "addressMakeDefault": "Make default",
+  "addressDefaultUpdated": "Default address updated",
+  "checkoutSelectAddressForDelivery": "Choose a delivery address so we can calculate the delivery fee.",
+  "checkoutAddressChangedReview": "The delivery fee was updated for the selected address. Please review your order.",
+  "checkoutAddressOutsideDeliveryArea": "This address is outside our delivery area. Choose another address.",
+  "checkoutAddressMissingCoordinates": "This address has no map location. Edit it or choose another address.",
+  "checkoutAddressNotFound": "This address no longer exists. Choose another address.",
   "checkoutWalletPayment": "Pay via Wallet",
   "orderCreatedSuccess": "Order created successfully",
   "comingSoon": "Coming Soon",
@@ -700,5 +729,28 @@
   "pickupBannerTitlePart2": "Yourself",
   "pickupBannerSubtitle": "Order your products online and pick them up directly from the branch, without the need for delivery service.",
   "branchAddressTitle": "Branch address :",
-  "defaultBranchAddress": "New Cairo, Madinaty, Al Zuhour District"
+  "defaultBranchAddress": "New Cairo, Madinaty, Al Zuhour District",
+  "deleteAccountWalletWarning": "Any balance in your wallet will be lost.",
+  "deleteAccountWalletBalanceWarning": "Your wallet balance ({amount}) will be lost.",
+  "@deleteAccountWalletBalanceWarning": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "mapPickerCheckingCoverage": "Checking delivery coverage…",
+  "mapPickerCoveredRegion": "Delivery available — {region}",
+  "@mapPickerCoveredRegion": {
+    "placeholders": {
+      "region": {
+        "type": "String"
+      }
+    }
+  },
+  "mapPickerNotCovered": "We don't deliver to this spot yet. Move the pin inside the service area.",
+  "mapPickerCoverageCheckFailed": "Couldn't verify delivery coverage for this spot.",
+  "cartClearAction": "Clear cart",
+  "cartClearTitle": "Clear cart?",
+  "cartClearMessage": "All items will be removed from your cart. This can't be undone."
 }

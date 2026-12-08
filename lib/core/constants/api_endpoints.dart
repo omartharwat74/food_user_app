@@ -5,13 +5,13 @@ class ApiEndpoints {
   ///   flutter run --dart-define=API_BASE_URL=https://...
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://mycar.msarweb.net',
+    defaultValue: 'https://api.alababk.net',
   );
 
   /// Base URL for v2 API if needed.
   static const String baseUrlV2 = String.fromEnvironment(
     'API_BASE_URL_V2',
-    defaultValue: 'https://mycar.msarweb.net',
+    defaultValue: 'https://api.alababk.net',
   );
 
   // ── Auth (v1) ─────────────────────────────────────────────────────────────
@@ -78,10 +78,17 @@ class ApiEndpoints {
   static const String phoneSendOtp = '/api/v1/profile/phone/send-otp';
   static const String phoneVerifyOtp = '/api/v1/profile/phone/verify-otp';
 
+  /// `DELETE /api/v1/profile/delete-account` — no body (B1 / Q9).
+  /// 200 `data: null`; 422 while an order is unfinished; 401 without token.
+  static const String profileDeleteAccount =
+      '/api/v1/profile/delete-account';
+
   // Legacy user profile endpoints
   static const String userProfile = '/user/profile';
   static const String userSettings = '/user/settings';
-  static const String user = '/user';
+  // LEGACY (B1 / Q9): `DELETE /user` never existed on the backend — account
+  // deletion now uses [profileDeleteAccount]. Kept for reference.
+  // static const String user = '/user';
 
   // ── Cart ──────────────────────────────────────────────────────────────────
   static const String cart = '/api/v1/cart';
@@ -105,22 +112,37 @@ class ApiEndpoints {
   // ── Orders ────────────────────────────────────────────────────────────────
   static const String orders = '/api/v1/orders';
   static String orderDetail(String id) => '$orders/$id';
-  static String orderTracking(String id) => '$orders/$id/tracking';
   static String cancelOrder(String id) => '$orders/$id/cancel';
+  // LEGACY (L9/B5c): tracking screen removed — kept for reference.
+  // static String orderTracking(String id) => '$orders/$id/tracking';
 
   // ── Reviews ───────────────────────────────────────────────────────────────
   /// `POST /api/v1/reviews` — submit store & delivery reviews
   static const String reviews = '/api/v1/reviews';
 
   // ── Notifications ──────────────────────────────────────────────────────────
-  static const String notifications = '/notifications';
-  static String notificationRead(String id) => '$notifications/$id/read';
-  static const String notificationsReadAll = '/notifications/read-all';
-  static const String notificationsToken = '/notifications/token';
+  /// `GET /api/v1/notifications` — inbox of the last 30 days (personal +
+  /// admin broadcasts). No unread count or mark-as-read by design (C10).
+  static const String notifications = '/api/v1/notifications';
+  // LEGACY (C10): old endpoints, not in the API docs — kept for reference.
+  // static const String notifications = '/notifications';
+  // static String notificationRead(String id) => '$notifications/$id/read';
+  // static const String notificationsReadAll = '/notifications/read-all';
+  // static const String notificationsToken = '/notifications/token';
 
   // ── General Settings ──────────────────────────────────────────────────────
   /// `GET /api/v1/general-settings` — public, no auth.
   static const String generalSettings = '/api/v1/general-settings';
+
+  // ── Cities ────────────────────────────────────────────────────────────────
+  /// `GET /api/v1/cities` — public. Active app cities (`is_app_active`) with
+  /// `center_lat/center_lng` and a GeoJSON `boundary` (Q8 / C18).
+  static const String cities = '/api/v1/cities';
+
+  /// `GET /api/v1/user-addresses/check-coverage?lat=&long=` — public (COV /
+  /// Q1). Always 200; `data.covered` is the only decision field.
+  static const String userAddressesCheckCoverage =
+      '/api/v1/user-addresses/check-coverage';
 
   // ── Banners ────────────────────────────────────────────────────────────────
   /// `GET /api/v1/banners` — public, no auth.
@@ -170,6 +192,10 @@ class ApiEndpoints {
   // ── Spotlights ────────────────────────────────────────────────────────────
   /// `GET /api/v1/spotlights`
   static const String spotlights = '/api/v1/spotlights';
+
+  /// `GET /api/v1/spotlights/stores?id=&per_page=&page=` — "show more"
+  /// list of one spotlight (C11).
+  static const String spotlightStores = '/api/v1/spotlights/stores';
 
   // ── Search Logs ───────────────────────────────────────────────────────────
   static const String userSearchLogsAll = '/api/v1/user-search-logs/all';
@@ -233,6 +259,7 @@ class ApiEndpoints {
     tags,
     banners,
     spotlights,
+    spotlightStores,
     stores,
     majorStores,
     storeProducts,
@@ -241,6 +268,8 @@ class ApiEndpoints {
     storeShow,
     generalSettings,
     searchKeywords,
+    cities,
+    userAddressesCheckCoverage,
   };
 
   // ── Wallet ─────────────────────────────────────────────────────────────────

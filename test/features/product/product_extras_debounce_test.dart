@@ -33,6 +33,7 @@ class _MockGetCartExtrasUseCase extends Mock implements GetCartExtrasUseCase {}
 
 void main() {
   setUpAll(() {
+    registerFallbackValue(const GetCartParams());
     registerFallbackValue(NoParams());
     registerFallbackValue(
       const AddToCartParams(productId: '1', quantity: 1, optionValueIds: []),

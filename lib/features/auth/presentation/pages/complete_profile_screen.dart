@@ -10,6 +10,8 @@ import 'package:go_router/go_router.dart';
 
 import 'package:food_user_app/core/constants/app_assets.dart';
 import 'package:food_user_app/core/localization/context_locale_ext.dart';
+import 'package:food_user_app/core/router/app_router.dart';
+import 'package:food_user_app/core/router/auth_session.dart';
 import 'package:food_user_app/core/router/route_names.dart';
 import 'package:food_user_app/core/theme/app_colors.dart';
 import 'package:food_user_app/core/theme/text_styles.dart';
@@ -115,7 +117,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                     '${RouteNames.addressBookAddMap}?isOnboarding=true',
                   );
                 } else {
-                  context.go(RouteNames.home);
+                  goAfterLogin(context, AppRouter.authSession);
                 }
               });
             } else if (state is PhoneOtpVerificationRequired) {

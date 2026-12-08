@@ -24,6 +24,9 @@ class Store extends Equatable {
   final double? deliveryPrice;
   final bool allowsSelfPickup;
 
+  /// Minimum order amount in EGP coming from min_order_amount in the stores list.
+  final num? minOrderAmount;
+
   const Store({
     required this.id,
     required this.sectionId,
@@ -40,6 +43,7 @@ class Store extends Equatable {
     this.availability = 'open',
     this.deliveryPrice,
     this.allowsSelfPickup = false,
+    this.minOrderAmount,
   });
 
   @override
@@ -59,6 +63,7 @@ class Store extends Equatable {
     availability,
     deliveryPrice,
     allowsSelfPickup,
+    minOrderAmount,
   ];
 }
 

@@ -12,13 +12,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/network/dio_client.dart';
 import 'core/services/push_notification_service.dart';
+import 'core/testing/test_location.dart';
 import 'firebase_options.dart';
 
 void main() async {
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
-      await dotenv.load(fileName: '.env');
+      try {
+        await dotenv.load(fileName: '.env');
+      } catch (e) {
+        // Missing .env: the app still runs; Google web services (geocoding,
+        // places search) are unavailable.
+        debugPrint('⚠️ .env not loaded: $e');
+      }
 
       try {
         await Firebase.initializeApp(
@@ -27,6 +34,8 @@ void main() async {
 
         final prefs = await SharedPreferences.getInstance();
         await di.init(prefs: prefs);
+        TestLocation.load(prefs); // TEST ONLY switch state
+
 
         final localeController = LocaleController(prefs);
         localeController.hydrate();

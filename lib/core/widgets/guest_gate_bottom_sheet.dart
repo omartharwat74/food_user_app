@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:food_user_app/core/router/route_names.dart';
+import 'package:food_user_app/core/router/app_router.dart';
+import 'package:food_user_app/core/router/auth_session.dart';
 import 'package:food_user_app/core/theme/app_colors.dart';
 import 'package:food_user_app/core/theme/app_radius.dart';
 import 'package:food_user_app/core/theme/text_styles.dart';
@@ -9,18 +10,35 @@ import 'package:food_user_app/l10n/app_localizations.dart';
 
 /// Shows a bottom-sheet prompting the guest user to log in before proceeding.
 /// Returns [true] if the user taps "Login Now", [false] if cancelled.
+///
+/// Login returns the user to the page they were on, with the same `extra`
+/// (D-2: a guest tapping "add to cart" comes back to the same product).
 Future<bool> showGuestGate(BuildContext context) async {
+  String? returnTo;
+  Object? returnExtra;
+  try {
+    final routeState = GoRouterState.of(context);
+    returnTo = routeState.uri.toString();
+    returnExtra = routeState.extra;
+  } catch (_) {
+    // Not inside a GoRouter page; login falls back to home.
+  }
+
   final result = await showModalBottomSheet<bool>(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
-    builder: (_) => const _GuestGateSheet(),
+    builder: (_) =>
+        _GuestGateSheet(returnTo: returnTo, returnExtra: returnExtra),
   );
   return result ?? false;
 }
 
 class _GuestGateSheet extends StatelessWidget {
-  const _GuestGateSheet();
+  const _GuestGateSheet({this.returnTo, this.returnExtra});
+
+  final String? returnTo;
+  final Object? returnExtra;
 
   @override
   Widget build(BuildContext context) {
@@ -87,8 +105,16 @@ class _GuestGateSheet extends StatelessWidget {
             height: 48,
             child: ElevatedButton(
               onPressed: () {
+                final target = returnTo;
+                if (target != null) {
+                  AppRouter.authSession.rememberReturn(
+                    target,
+                    extra: returnExtra,
+                  );
+                }
+                final router = GoRouter.of(context);
                 Navigator.of(context).pop(true);
-                context.go(RouteNames.authEntry);
+                router.go(AuthSession.loginLocation(returnTo: target));
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,

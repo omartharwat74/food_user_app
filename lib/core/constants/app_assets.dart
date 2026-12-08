@@ -27,6 +27,7 @@ class AppAssets {
   static const mainCart = 'assets/images/icons/main/shopping-cart-01.svg';
   static const mainOrders = 'assets/images/icons/main/package.svg';
   static const mainAccount = 'assets/images/icons/main/menu-square.svg';
+  static const mainProfile = 'assets/images/icons/main/profile.svg';
   static const mainNotification =
       'assets/images/icons/main/notification-03.svg';
 

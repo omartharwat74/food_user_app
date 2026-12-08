@@ -25,7 +25,6 @@ import 'package:food_user_app/features/restaurant/domain/entities/menu_category.
 import 'package:food_user_app/features/restaurant/domain/entities/menu_item.dart';
 import 'package:food_user_app/features/restaurant/domain/entities/restaurant.dart';
 
-import 'package:food_user_app/features/restaurant/presentation/cubit/menu_cubit.dart';
 import 'package:food_user_app/features/restaurant/presentation/cubit/favorite_cubit.dart';
 import 'package:food_user_app/features/restaurant/presentation/cubit/favorite_state.dart';
 import 'package:food_user_app/features/restaurant/presentation/cubit/restaurant_detail_cubit.dart';
@@ -109,8 +108,8 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
 
     return MultiBlocProvider(
       providers: [
-        // MenuCubit is still available for item modifier lookups
-        BlocProvider<MenuCubit>(create: (context) => sl<MenuCubit>()),
+        // LEGACY (C15): MenuCubit provider was unused here — kept commented.
+        // BlocProvider<MenuCubit>(create: (context) => sl<MenuCubit>()),
         BlocProvider<RestaurantDetailCubit>(
           create: (context) =>
               sl<RestaurantDetailCubit>()..fetchStoreData(widget.restaurantId),
@@ -214,13 +213,7 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
                     // ── 4. Menu sections ────────────────────────────────────────────────
                     if (menuCategories.isEmpty)
                       const SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(vertical: 40),
-                            child: CircularProgressIndicator(),
-                          ),
-                        ),
+                        child: Center(child: Text("لا توجد أصناف متاحة حالياً")),
                       )
                     else
                       SliverPadding(

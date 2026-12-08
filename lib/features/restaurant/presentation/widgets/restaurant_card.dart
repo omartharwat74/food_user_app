@@ -7,6 +7,7 @@ import 'package:food_user_app/core/router/route_names.dart';
 import 'package:food_user_app/core/theme/app_colors.dart';
 import 'package:food_user_app/core/theme/app_radius.dart';
 import 'package:food_user_app/core/theme/text_styles.dart';
+import 'package:food_user_app/core/utils/price_extension.dart';
 import 'package:food_user_app/l10n/app_localizations.dart';
 import 'package:food_user_app/features/restaurant/domain/entities/restaurant.dart';
 import 'package:food_user_app/features/restaurant/presentation/cubit/favorite_cubit.dart';
@@ -229,6 +230,28 @@ class RestaurantCard extends StatelessWidget {
                             color: AppColors.onSurface(context),
                           ),
                         ),
+                        if ((restaurant.minOrderAmount ?? 0) > 0) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                '${AppLocalizations.of(context)!.restaurantRateMinimumOrder}: '
+                                '${AppLocalizations.of(context)!.cartPrice(
+                                  (restaurant.minOrderAmount ?? 0)
+                                      .toFormattedPrice(),
+                                )}',
+                                maxLines: 1,
+                                style: AppTextStyles.caption(context).copyWith(
+                                  fontSize: 11,
+                                  height: 1.25,
+                                  color: AppColors.onSurface(context),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ],

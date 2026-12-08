@@ -14,6 +14,9 @@ class Restaurant extends Equatable {
   final int deliveryTimeMax;
   final double deliveryFee;
   double get deliveryPrice => deliveryFee;
+
+  /// Minimum order amount in EGP from the store payload (min_order_amount).
+  final double? minOrderAmount;
   final bool isFavorited;
   final bool isAvailable;
   final bool isMajor;
@@ -36,6 +39,7 @@ class Restaurant extends Equatable {
     required this.deliveryTimeMin,
     required this.deliveryTimeMax,
     required this.deliveryFee,
+    this.minOrderAmount,
     required this.isFavorited,
     this.isAvailable = true,
     this.isMajor = false,
@@ -60,6 +64,7 @@ class Restaurant extends Equatable {
     deliveryTimeMin,
     deliveryTimeMax,
     deliveryFee,
+    minOrderAmount,
     isFavorited,
     isAvailable,
     isMajor,

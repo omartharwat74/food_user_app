@@ -115,7 +115,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get deleteAccountConfirmationMessage =>
-      'سيتم ربط تدفق حذف الحساب لاحقاً.';
+      'هل أنت متأكد من حذف حسابك؟ لا يمكن التراجع عن هذه الخطوة.';
 
   @override
   String get cancel => 'إلغاء';
@@ -1387,6 +1387,46 @@ class AppLocalizationsAr extends AppLocalizations {
   String get mapPickerFailedAddress => 'تعذر تحديد العنوان';
 
   @override
+  String get mapPickerFailedAddressHint =>
+      'تعذر تحديد هذا العنوان. حرّك الخريطة قليلاً للمحاولة مرة أخرى.';
+
+  @override
+  String get mapPickerMyLocation => 'موقعي';
+
+  @override
+  String get mapPickerLoadingServiceArea => 'جاري تحميل نطاق الخدمة…';
+
+  @override
+  String get mapPickerNoServiceArea => 'مفيش نطاق خدمة متاح دلوقتي.';
+
+  @override
+  String get mapPickerServiceAreaError =>
+      'تعذّر تحميل نطاق الخدمة. اتأكد من الاتصال وحاول تاني.';
+
+  @override
+  String mapPickerOutsideServiceArea(String city) {
+    return 'المكان ده برة نطاق الخدمة ($city). التوصيل ممكن ما يكونش متاح هنا.';
+  }
+
+  @override
+  String get mapPickerLocationServiceOff =>
+      'خدمة الموقع مقفولة. شغّلها عشان نحدد مكانك.';
+
+  @override
+  String get mapPickerPermissionDenied =>
+      'تم رفض إذن الموقع. اضغط \"موقعي\" للسماح به.';
+
+  @override
+  String get mapPickerPermissionDeniedForever =>
+      'إذن الموقع مقفول. فعّله من إعدادات التطبيق.';
+
+  @override
+  String get mapPickerEnableLocation => 'تشغيل';
+
+  @override
+  String get mapPickerOpenSettings => 'الإعدادات';
+
+  @override
   String get restaurantDetailsTitle => 'تفاصيل المطعم';
 
   @override
@@ -1536,7 +1576,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get currencyEgp => 'ج.م';
 
   @override
-  String get applyButton => 'تطبيق';
+  String get applyButton => 'اضف';
 
   @override
   String get cartConflictTitle => 'تعارض في السلة';
@@ -1710,7 +1750,45 @@ class AppLocalizationsAr extends AppLocalizations {
   String get addressTypeWork => 'العمل';
 
   @override
-  String get addressTypeOffice => 'المكتب';
+  String get addressTypeOther => 'أخرى';
+
+  @override
+  String get addressNameLabel => 'اسم العنوان';
+
+  @override
+  String get addressNameHint => 'مثال: بيت ماما';
+
+  @override
+  String get addressSetAsDefault => 'اجعله العنوان الافتراضي';
+
+  @override
+  String get addressDefaultBadge => 'افتراضي';
+
+  @override
+  String get addressMakeDefault => 'اجعله الافتراضي';
+
+  @override
+  String get addressDefaultUpdated => 'تم تعيين العنوان الافتراضي';
+
+  @override
+  String get checkoutSelectAddressForDelivery =>
+      'اختار عنوان عشان نحسب التوصيل.';
+
+  @override
+  String get checkoutAddressChangedReview =>
+      'تم تحديث رسوم التوصيل للعنوان المختار. راجع طلبك من فضلك.';
+
+  @override
+  String get checkoutAddressOutsideDeliveryArea =>
+      'العنوان ده خارج نطاق التوصيل. اختار عنوان تاني.';
+
+  @override
+  String get checkoutAddressMissingCoordinates =>
+      'العنوان ده مالوش مكان محدد على الخريطة. عدّله أو اختار عنوان تاني.';
+
+  @override
+  String get checkoutAddressNotFound =>
+      'العنوان ده مش موجود. اختار عنوان تاني.';
 
   @override
   String get checkoutWalletPayment => 'دفع عن طريق المحفظة';
@@ -1871,4 +1949,38 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get defaultBranchAddress => 'القاهرة الجديدة، مدينتي، حي الزهور';
+
+  @override
+  String get deleteAccountWalletWarning => 'سيتم فقدان أي رصيد في محفظتك.';
+
+  @override
+  String deleteAccountWalletBalanceWarning(String amount) {
+    return 'سيتم فقدان رصيد محفظتك ($amount).';
+  }
+
+  @override
+  String get mapPickerCheckingCoverage => 'جارٍ التحقق من نطاق التوصيل…';
+
+  @override
+  String mapPickerCoveredRegion(String region) {
+    return 'التوصيل متاح — $region';
+  }
+
+  @override
+  String get mapPickerNotCovered =>
+      'لا يتوفر التوصيل لهذا المكان حالياً. حرّك العلامة داخل نطاق الخدمة.';
+
+  @override
+  String get mapPickerCoverageCheckFailed =>
+      'تعذر التحقق من نطاق التوصيل لهذا المكان.';
+
+  @override
+  String get cartClearAction => 'تفريغ السلة';
+
+  @override
+  String get cartClearTitle => 'تفريغ السلة؟';
+
+  @override
+  String get cartClearMessage =>
+      'سيتم حذف جميع المنتجات من سلتك، ولا يمكن التراجع عن هذا الإجراء.';
 }

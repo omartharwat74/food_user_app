@@ -4,10 +4,12 @@ import 'package:food_user_app/core/network/dio_error_mapper.dart';
 import 'package:food_user_app/features/cart/data/models/cart_response_dto.dart';
 import 'package:food_user_app/features/cart/data/models/cart_coupon_response_dto.dart';
 import 'package:food_user_app/features/cart/data/models/cart_extra_item_model.dart';
-import 'package:food_user_app/features/cart/data/models/promo_preview_response_dto.dart';
+// LEGACY (C15): import 'package:food_user_app/features/cart/data/models/promo_preview_response_dto.dart';
 
 abstract class CartRemoteDataSource {
-  Future<CartResponseDto> getCart();
+  /// `GET /cart`. [addressId] prices delivery for that address; without it
+  /// the server uses the default address.
+  Future<CartResponseDto> getCart({int? addressId});
   Future<List<CartExtraItemModel>> getCartExtras({required String storeId});
   Future<CartResponseDto> addItem({
     required String productId,
@@ -22,10 +24,6 @@ abstract class CartRemoteDataSource {
   });
   Future<CartResponseDto> removeFromCart(String itemId);
   Future<CartResponseDto> clearCart();
-  Future<PromoPreviewResponseDto> applyPromo({
-    required String code,
-    required double subtotal,
-  });
   Future<CartCouponResponseDto> applyCoupon({
     required String code,
     required bool selfPickup,
@@ -39,9 +37,12 @@ class CartRemoteDataSourceImpl implements CartRemoteDataSource {
   CartRemoteDataSourceImpl({required Dio dio}) : _dio = dio;
 
   @override
-  Future<CartResponseDto> getCart() async {
+  Future<CartResponseDto> getCart({int? addressId}) async {
     try {
-      final response = await _dio.get<dynamic>(ApiEndpoints.cart);
+      final response = await _dio.get<dynamic>(
+        ApiEndpoints.cart,
+        queryParameters: {'address_id': ?addressId},
+      );
       return CartResponseDto.fromJson(response.data as Map<String, dynamic>);
     } on DioException catch (e) {
       throw DioErrorMapper.map(e);
@@ -141,24 +142,6 @@ class CartRemoteDataSourceImpl implements CartRemoteDataSource {
   }
 
   @override
-  Future<PromoPreviewResponseDto> applyPromo({
-    required String code,
-    required double subtotal,
-  }) async {
-    try {
-      final response = await _dio.post<dynamic>(
-        ApiEndpoints.applyPromo,
-        data: {'code': code, 'subtotal': subtotal},
-      );
-      return PromoPreviewResponseDto.fromJson(
-        response.data as Map<String, dynamic>,
-      );
-    } on DioException catch (e) {
-      throw DioErrorMapper.map(e);
-    }
-  }
-
-  @override
   Future<CartCouponResponseDto> applyCoupon({
     required String code,
     required bool selfPickup,
@@ -185,3 +168,29 @@ class CartRemoteDataSourceImpl implements CartRemoteDataSource {
     }
   }
 }
+
+// ── LEGACY (C15): unused members removed from `abstract class CartRemoteDataSource` ──
+// Original code from HEAD, commented out. Uncomment inside the class to restore.
+//   Future<PromoPreviewResponseDto> applyPromo({
+//     required String code,
+//     required double subtotal,
+//   });
+//
+//   @override
+//   Future<PromoPreviewResponseDto> applyPromo({
+//     required String code,
+//     required double subtotal,
+//   }) async {
+//     try {
+//       final response = await _dio.post<dynamic>(
+//         ApiEndpoints.applyPromo,
+//         data: {'code': code, 'subtotal': subtotal},
+//       );
+//       return PromoPreviewResponseDto.fromJson(
+//         response.data as Map<String, dynamic>,
+//       );
+//     } on DioException catch (e) {
+//       throw DioErrorMapper.map(e);
+//     }
+//   }
+//

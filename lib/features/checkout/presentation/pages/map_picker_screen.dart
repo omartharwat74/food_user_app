@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -11,7 +13,16 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 
 import 'package:food_user_app/core/constants/app_assets.dart';
+import 'package:food_user_app/core/constants/app_constants.dart';
+import 'package:food_user_app/core/maps/places_new_api.dart';
+import 'package:food_user_app/core/testing/test_location.dart';
+import 'package:food_user_app/features/cities/data/cities_repository.dart';
+import 'package:food_user_app/features/cities/domain/active_city.dart';
+import 'package:food_user_app/features/cities/data/coverage_repository.dart';
+import 'package:food_user_app/features/cities/domain/coverage_result.dart';
+import 'package:food_user_app/core/di/injection_container.dart' as di;
 import 'package:food_user_app/core/router/route_names.dart';
+import 'package:food_user_app/core/utils/app_language.dart';
 import 'package:food_user_app/core/theme/app_colors.dart';
 import 'package:food_user_app/core/theme/text_styles.dart';
 import 'package:food_user_app/core/widgets/app_search_field.dart';
@@ -48,60 +59,205 @@ class MapPickerScreen extends StatefulWidget {
 }
 
 class _MapPickerScreenState extends State<MapPickerScreen> {
-  static const _fallbackLatLng = LatLng(30.0444, 31.2357);
-  static String get _googleWebServicesApiKey =>
-      dotenv.env['GOOGLE_MAPS_WEB_API_KEY'] ?? '';
+  /// Two points closer than this (~1 m) are treated as the same location.
+  static const _samePointEpsilon = 0.00001;
+  static const _userZoom = 16.0;
+
+  static String get _googleWebServicesApiKey {
+    try {
+      return dotenv.env['GOOGLE_MAPS_WEB_API_KEY'] ?? '';
+    } catch (_) {
+      // .env not loaded: Google web services are unavailable.
+      return '';
+    }
+  }
+
+  /// Language for Google requests: same source as the API `local` header.
+  static String get _mapsLanguage => AppLanguage.resolve(
+    di.sl.isRegistered<SharedPreferences>() ? di.sl<SharedPreferences>() : null,
+  );
 
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
 
   GoogleMapController? _mapController;
+  LatLng? _pendingCameraTarget;
   Timer? _searchDebounce;
-  LatLng _selectedLatLng = _fallbackLatLng;
-  String _selectedAddress = '';
-  String? _selectedCity;
-  String? _selectedNeighborhood;
+
+  /// Current camera target. Updated on every camera frame without rebuilding.
+  /// Without an initial location it is only set once the active city is
+  /// known ([_hasMapAnchor]).
+  late LatLng _selectedLatLng;
+  late double _initialZoom;
+
+  /// Active city from `GET /api/v1/cities` (Q8 / C18): map fallback center,
+  /// camera framing and the "outside the service area" hint.
+  ActiveCity? _city;
+  bool _citiesLoading = false;
+  bool _noServiceArea = false;
+
+  /// The pin is outside [_city]'s boundary (UX hint only — the delivery
+  /// decision is the server's `check-coverage`).
+  bool _outsideCity = false;
+
+  /// True once the map has somewhere to open: the saved point or the city.
+  bool _hasMapAnchor = false;
+
+  /// Server answer of `check-coverage` (COV / Q1) for [_coverageLatLng].
+  /// This is the final delivery decision; the city boundary is only a hint.
+  CoverageResult? _coverage;
+  LatLng? _coverageLatLng;
+  bool _checkingCoverage = false;
+  bool _coverageFailed = false;
+  int _coverageRequestId = 0;
+  Timer? _coverageDebounce;
+
+  /// Last successful geocode: [_resolvedAddress] is the text of exactly
+  /// [_resolvedLatLng]. Confirming is only allowed while the camera is still
+  /// on that point, so coordinates and text always match.
+  LatLng? _resolvedLatLng;
+  String? _resolvedAddress;
+
   bool _isResolvingAddress = false;
+  bool _geocodeFailed = false;
+
+  /// Incremented for every geocode / place lookup; stale responses whose id
+  /// no longer matches are ignored.
+  int _lookupRequestId = 0;
+
   bool _isSearching = false;
   List<_PlacePrediction> _predictions = const [];
-  bool _didSetInitialAddress = false;
   bool _didStartLocationInitialization = false;
+
+  bool get _hasInitialLocation =>
+      widget.initialLatitude != null && widget.initialLongitude != null;
+
+  bool get _canConfirm =>
+      _hasMapAnchor &&
+      !_noServiceArea &&
+      !_isResolvingAddress &&
+      _resolvedAddress != null &&
+      _resolvedLatLng != null &&
+      _isSamePoint(_resolvedLatLng!, _selectedLatLng) &&
+      // COV: wait for the coverage answer of this point; block when the
+      // server says it is not covered. A failed check does not block (the
+      // server validates again on save — 422).
+      !_checkingCoverage &&
+      !_isKnownNotCovered;
+
+  /// Coverage of the current pin, when the answer belongs to it.
+  CoverageResult? get _currentCoverage {
+    final at = _coverageLatLng;
+    if (_coverage == null || at == null) return null;
+    return _isSamePoint(at, _selectedLatLng) ? _coverage : null;
+  }
+
+  bool get _isKnownNotCovered => _currentCoverage?.covered == false;
+
+  static bool _isSamePoint(LatLng a, LatLng b) =>
+      (a.latitude - b.latitude).abs() < _samePointEpsilon &&
+      (a.longitude - b.longitude).abs() < _samePointEpsilon;
 
   @override
   void initState() {
     super.initState();
-    _selectedLatLng =
-        (widget.initialLatitude != null && widget.initialLongitude != null)
-        ? LatLng(widget.initialLatitude!, widget.initialLongitude!)
-        : _fallbackLatLng;
-    // TODO: Remove after verifying new API key is loaded correctly
-    assert(() {
-      final key = _googleWebServicesApiKey;
-      debugPrint(
-        '🗺️ [MapPicker] USING MAPS KEY: ${key.isEmpty ? "⚠️ EMPTY — dotenv not loaded!" : "✅ ${key.substring(0, 10)}..."}',
+    if (_hasInitialLocation) {
+      _selectedLatLng = LatLng(
+        widget.initialLatitude!,
+        widget.initialLongitude!,
       );
-      return true;
-    }());
+      _initialZoom = _userZoom;
+      final initialAddress = widget.initialAddress?.trim();
+      if (initialAddress != null && initialAddress.isNotEmpty) {
+        // The saved text belongs to the saved point: keep it until the
+        // user moves the map.
+        _resolvedLatLng = _selectedLatLng;
+        _resolvedAddress = initialAddress;
+      }
+      _hasMapAnchor = true;
+    }
+    // LEGACY (C18 / Q8): fixed fallback replaced by the active city from
+    // GET /api/v1/cities.
+    // } else {
+    //   _selectedLatLng = AppConstants.defaultCityCenter;
+    //   _initialZoom = AppConstants.defaultCityZoom;
+    // }
+    final cached = _citiesRepository?.cachedPrimaryCity;
+    if (cached != null) {
+      _applyCity(cached);
+    } else if (_citiesRepository?.cached != null) {
+      _noServiceArea = true; // loaded before, and empty
+    } else {
+      _citiesLoading = true;
+      unawaited(_loadCities());
+    }
+  }
+
+  static CitiesRepository? get _citiesRepository =>
+      di.sl.isRegistered<CitiesRepository>() ? di.sl<CitiesRepository>() : null;
+
+  void _retryCities() {
+    setState(() => _citiesLoading = true);
+    unawaited(_loadCities());
+  }
+
+  /// Callers set [_citiesLoading] first.
+  Future<void> _loadCities() async {
+    final repository = _citiesRepository;
+    if (repository == null) {
+      _citiesLoading = false;
+      return;
+    }
+    final result = await repository.getActiveCities();
+    if (!mounted) return;
+    setState(() {
+      _citiesLoading = false;
+      result.fold(
+        (failure) {
+          if (kDebugMode) {
+            debugPrint('[MapPicker] cities failed: ${failure.message}');
+          }
+        },
+        (cities) {
+          if (cities.isEmpty) {
+            _noServiceArea = true;
+          } else {
+            _applyCity(cities.first);
+          }
+        },
+      );
+    });
+  }
+
+  /// Uses [city] as the fallback center (when there is no saved point) and
+  /// for the boundary hint.
+  void _applyCity(ActiveCity city) {
+    _city = city;
+    _noServiceArea = false;
+    if (!_hasMapAnchor) {
+      _selectedLatLng = city.center;
+      _initialZoom = AppConstants.defaultCityZoom;
+      _hasMapAnchor = true;
+    }
+    _outsideCity = !city.contains(_selectedLatLng);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_didSetInitialAddress) return;
-    final l10n = AppLocalizations.of(context)!;
-    _selectedAddress = widget.initialAddress?.trim().isNotEmpty == true
-        ? widget.initialAddress!.trim()
-        : l10n.mapPickerLoadingAddress;
-    _didSetInitialAddress = true;
-    if (!_didStartLocationInitialization) {
-      _didStartLocationInitialization = true;
-      unawaited(_initializeCurrentLocation());
+    if (_didStartLocationInitialization) return;
+    _didStartLocationInitialization = true;
+    if (!_hasInitialLocation) {
+      // Starts on the city center (not presented as the user's location)
+      // and moves to the real position if it can be obtained.
+      unawaited(_goToMyLocation(userInitiated: false));
     }
   }
 
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _coverageDebounce?.cancel();
     _searchController.dispose();
     _searchFocusNode.dispose();
     _mapController?.dispose();
@@ -112,9 +268,16 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-    final addressText = _isResolvingAddress
-        ? l10n.mapPickerLoadingAddress
-        : _selectedAddress;
+    final String addressText;
+    if (_isResolvingAddress) {
+      addressText = l10n.mapPickerLoadingAddress;
+    } else if (_canConfirm) {
+      addressText = _resolvedAddress!;
+    } else if (_geocodeFailed) {
+      addressText = l10n.mapPickerFailedAddressHint;
+    } else {
+      addressText = l10n.mapPickerLoadingAddress;
+    }
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -162,21 +325,61 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                         onSelected: _selectPrediction,
                       ),
                       const SizedBox(height: 12),
-                      _MapPreview(
-                        initialLatLng: _selectedLatLng,
-                        onMapCreated: _onMapCreated,
-                        onCameraMove: _onCameraMove,
-                        onCameraIdle: _onCameraIdle,
-                        mapStyle: isDarkMode ? AppColors.darkMapStyle : null,
-                      ),
+                      if (_hasMapAnchor && !_noServiceArea)
+                        _MapPreview(
+                          initialLatLng: _selectedLatLng,
+                          initialZoom: _initialZoom,
+                          onMapCreated: _onMapCreated,
+                          onCameraMove: _onCameraMove,
+                          onCameraIdle: _onCameraIdle,
+                          onMyLocation: () =>
+                              _goToMyLocation(userInitiated: true),
+                          myLocationTooltip: l10n.mapPickerMyLocation,
+                          mapStyle: isDarkMode ? AppColors.darkMapStyle : null,
+                          cityBoundary: _city?.boundary ?? const [],
+                        )
+                      else
+                        _MapStatusBox(
+                          message: _noServiceArea
+                              ? l10n.mapPickerNoServiceArea
+                              : _citiesLoading
+                              ? l10n.mapPickerLoadingServiceArea
+                              : l10n.mapPickerServiceAreaError,
+                          isLoading: _citiesLoading,
+                          retryLabel: (!_noServiceArea && !_citiesLoading)
+                              ? l10n.tryAgain
+                              : null,
+                          onRetry: _retryCities,
+                        ),
                       const SizedBox(height: 16),
-                      _SelectedLocationRow(text: addressText),
+                      if (_hasMapAnchor && !_noServiceArea)
+                        _SelectedLocationRow(text: addressText),
+                      if (_hasMapAnchor && !_noServiceArea)
+                        ..._coverageLines(context, l10n),
+                      // The boundary hint only while the server's coverage
+                      // answer for this point is unknown.
+                      if (_hasMapAnchor &&
+                          _outsideCity &&
+                          _city != null &&
+                          _currentCoverage == null &&
+                          !_checkingCoverage) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          l10n.mapPickerOutsideServiceArea(_city!.name),
+                          style: AppTextStyles.caption(
+                            context,
+                          ).copyWith(color: AppColors.error, fontSize: 12),
+                        ),
+                      ],
                       const SizedBox(height: 24),
                     ],
                   ),
                 ),
               ),
-              _BottomBar(label: l10n.confirmLocation, onTap: _confirmLocation),
+              _BottomBar(
+                label: l10n.confirmLocation,
+                onTap: _canConfirm ? _confirmLocation : null,
+              ),
             ],
           ),
         ),
@@ -184,39 +387,128 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
     );
   }
 
-  void _onMapCreated(GoogleMapController controller) {
-    _mapController = controller;
-    unawaited(
-      controller.moveCamera(CameraUpdate.newLatLngZoom(_selectedLatLng, 14)),
-    );
-    if (widget.initialAddress?.trim().isNotEmpty != true) {
-      unawaited(_reverseGeocodeSelectedLocation());
+  /// COV: one status line under the address for the current pin.
+  List<Widget> _coverageLines(BuildContext context, AppLocalizations l10n) {
+    final String text;
+    final Color color;
+    final coverage = _currentCoverage;
+    if (_checkingCoverage) {
+      text = l10n.mapPickerCheckingCoverage;
+      color = AppColors.paragraph(context);
+    } else if (coverage != null && coverage.covered) {
+      final name = coverage.displayName;
+      if (name == null) return const [];
+      text = l10n.mapPickerCoveredRegion(name);
+      color = AppColors.success;
+    } else if (coverage != null) {
+      text = l10n.mapPickerNotCovered;
+      color = AppColors.error;
+    } else if (_coverageFailed) {
+      text = l10n.mapPickerCoverageCheckFailed;
+      color = AppColors.paragraph(context);
+    } else {
+      return const [];
     }
+    return [
+      const SizedBox(height: 8),
+      Text(
+        text,
+        style: AppTextStyles.caption(
+          context,
+        ).copyWith(color: color, fontSize: 12),
+      ),
+    ];
   }
 
-  Future<void> _initializeCurrentLocation() async {
-    final hasInitialLocation =
-        widget.initialLatitude != null && widget.initialLongitude != null;
-    if (hasInitialLocation) {
-      await _moveCameraTo(_selectedLatLng);
-      if (widget.initialAddress?.trim().isNotEmpty != true) {
-        await _reverseGeocodeSelectedLocation();
+  /// COV: asks the server whether [point] is covered (debounced; stale
+  /// answers for an older pin are dropped).
+  void _scheduleCoverageCheck(LatLng point) {
+    final at = _coverageLatLng;
+    if (at != null &&
+        _isSamePoint(at, point) &&
+        (_checkingCoverage || _coverage != null)) {
+      return; // already known / in flight for this point
+    }
+    _coverageDebounce?.cancel();
+    final requestId = ++_coverageRequestId;
+    setState(() {
+      _coverageLatLng = point;
+      _coverage = null;
+      _coverageFailed = false;
+      _checkingCoverage = true;
+    });
+    _coverageDebounce = Timer(const Duration(milliseconds: 300), () {
+      unawaited(_checkCoverage(point, requestId));
+    });
+  }
+
+  Future<void> _checkCoverage(LatLng point, int requestId) async {
+    final repository = di.sl.isRegistered<CoverageRepository>()
+        ? di.sl<CoverageRepository>()
+        : null;
+    if (repository == null) {
+      if (mounted && requestId == _coverageRequestId) {
+        setState(() => _checkingCoverage = false);
       }
       return;
     }
-
-    if (!mounted) return;
-    final l10n = AppLocalizations.of(context)!;
+    final result = await repository.checkCoverage(point);
+    if (!mounted || requestId != _coverageRequestId) return;
     setState(() {
-      _selectedLatLng = _fallbackLatLng;
-      _selectedAddress = l10n.mapPickerLoadingAddress;
-      _isResolvingAddress = true;
+      _checkingCoverage = false;
+      result.fold(
+        (failure) {
+          _coverageFailed = true;
+          if (kDebugMode) {
+            debugPrint('[MapPicker] check-coverage failed: ${failure.message}');
+          }
+        },
+        (coverage) => _coverage = coverage,
+      );
     });
+  }
 
+  void _onMapCreated(GoogleMapController controller) {
+    // The first camera idle event triggers the initial geocode.
+    _mapController = controller;
+    final pending = _pendingCameraTarget;
+    if (pending != null) {
+      _pendingCameraTarget = null;
+      unawaited(_moveCameraTo(pending));
+      return;
+    }
+    // No user position yet and no saved point: frame the whole service area.
+    final bounds = _city?.bounds;
+    if (!_hasInitialLocation && bounds != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _pendingCameraTarget != null) return;
+        unawaited(
+          controller
+              .animateCamera(CameraUpdate.newLatLngBounds(bounds, 32))
+              .catchError((_) {}),
+        );
+      });
+    }
+  }
+
+  /// Moves the map to the device's current position. When location is not
+  /// available, explains why and offers the right settings screen.
+  Future<void> _goToMyLocation({required bool userInitiated}) async {
+    // TEST ONLY: "TEST GPS" switch → pretend the phone is in New Damietta.
+    if (TestLocation.active) {
+      await _moveCameraTo(TestLocation.newDamietta, zoom: _userZoom);
+      return;
+    }
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
       if (!serviceEnabled) {
-        await _useFallbackLocation();
+        _showLocationMessage(
+          l10n.mapPickerLocationServiceOff,
+          actionLabel: l10n.mapPickerEnableLocation,
+          onAction: Geolocator.openLocationSettings,
+        );
         return;
       }
 
@@ -224,52 +516,110 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
+      if (!mounted) return;
 
+      if (permission == LocationPermission.deniedForever) {
+        _showLocationMessage(
+          l10n.mapPickerPermissionDeniedForever,
+          actionLabel: l10n.mapPickerOpenSettings,
+          onAction: Geolocator.openAppSettings,
+        );
+        return;
+      }
       if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        await _useFallbackLocation();
+          permission == LocationPermission.unableToDetermine) {
+        if (userInitiated) {
+          _showLocationMessage(l10n.mapPickerPermissionDenied);
+        }
         return;
       }
 
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
         ),
       );
       if (!mounted) return;
-
-      final currentLatLng = LatLng(position.latitude, position.longitude);
-      setState(() => _selectedLatLng = currentLatLng);
-      await _moveCameraTo(currentLatLng);
-      await _reverseGeocodeSelectedLocation();
+      await _moveCameraTo(
+        LatLng(position.latitude, position.longitude),
+        zoom: _userZoom,
+      );
     } catch (_) {
-      await _useFallbackLocation();
+      // Position unavailable: the map stays where it is.
     }
   }
 
-  Future<void> _useFallbackLocation() async {
+  void _showLocationMessage(
+    String message, {
+    String? actionLabel,
+    Future<bool> Function()? onAction,
+  }) {
     if (!mounted) return;
-    setState(() => _selectedLatLng = _fallbackLatLng);
-    await _moveCameraTo(_fallbackLatLng);
-    await _reverseGeocodeSelectedLocation();
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: const Duration(seconds: 5),
+        action: actionLabel != null && onAction != null
+            ? SnackBarAction(label: actionLabel, onPressed: () => onAction())
+            : null,
+      ),
+    );
   }
 
-  Future<void> _moveCameraTo(LatLng latLng) async {
+  Future<void> _moveCameraTo(LatLng latLng, {double zoom = _userZoom}) async {
+    // The map isn't shown yet (cities still loading or failed — e.g. 404):
+    // the user's real position (or TEST GPS) is a valid place to open it.
+    // Never when the server said there is no service area at all.
+    if (!_hasMapAnchor && !_noServiceArea) {
+      if (!mounted) return;
+      setState(() {
+        _selectedLatLng = latLng;
+        _initialZoom = zoom;
+        _hasMapAnchor = true;
+        final city = _city;
+        _outsideCity = city != null && !city.contains(latLng);
+      });
+      return;
+    }
     final controller = _mapController;
-    if (controller == null) return;
-    await controller.animateCamera(CameraUpdate.newLatLngZoom(latLng, 14));
+    if (controller == null) {
+      // Map not ready yet: move there as soon as it is created.
+      _pendingCameraTarget = latLng;
+      return;
+    }
+    await controller.animateCamera(CameraUpdate.newLatLngZoom(latLng, zoom));
   }
 
   void _onCameraMove(CameraPosition position) {
-    if (!mounted) return;
-    setState(() {
-      _selectedLatLng = position.target;
-      _isResolvingAddress = true;
-    });
+    // Called every frame while dragging: no rebuild unless the confirm
+    // state actually changes.
+    _selectedLatLng = position.target;
+    if (!_isResolvingAddress && mounted) {
+      setState(() => _isResolvingAddress = true);
+    }
   }
 
   void _onCameraIdle() {
-    unawaited(_reverseGeocodeSelectedLocation());
+    final city = _city;
+    final outside = city != null && !city.contains(_selectedLatLng);
+    if (outside != _outsideCity && mounted) {
+      setState(() => _outsideCity = outside);
+    }
+    if (mounted) _scheduleCoverageCheck(_selectedLatLng);
+    final resolved = _resolvedLatLng;
+    if (resolved != null &&
+        _resolvedAddress != null &&
+        _isSamePoint(resolved, _selectedLatLng)) {
+      // Back on (or never left) the already-resolved point.
+      if (_isResolvingAddress && mounted) {
+        setState(() => _isResolvingAddress = false);
+      }
+      return;
+    }
+    unawaited(_reverseGeocode(_selectedLatLng));
   }
 
   void _onSearchChanged(String value) {
@@ -292,26 +642,41 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
     if (!mounted) return;
     setState(() => _isSearching = true);
 
+    // LEGACY (C14): legacy Places autocomplete — replaced by Places API (New).
+    // final uri = Uri.https(
+    //   'maps.googleapis.com',
+    //   '/maps/api/place/autocomplete/json',
+    //   {
+    //     'input': query,
+    //     'language': _mapsLanguage,
+    //     'components': 'country:eg',
+    //     'key': _googleWebServicesApiKey,
+    //   },
+    // );
+    // final response = await http.get(uri);
+    // ... status 'OK' / 'ZERO_RESULTS', body['predictions'] →
+    //     _PlacePrediction.fromJson (place_id, description)
     try {
-      final uri = Uri.https(
-        'maps.googleapis.com',
-        '/maps/api/place/autocomplete/json',
-        {
-          'input': query,
-          'language': 'ar',
-          'components': 'country:eg',
-          'key': _googleWebServicesApiKey,
-        },
+      final response = await http.post(
+        PlacesNewApi.autocompleteUri(),
+        headers: PlacesNewApi.headers(_googleWebServicesApiKey),
+        body: jsonEncode(
+          PlacesNewApi.autocompleteBody(
+            query,
+            languageCode: _mapsLanguage,
+            biasCenter: _city?.center,
+          ),
+        ),
       );
-      final response = await http.get(uri);
       if (!mounted) return;
+      // Ignore results for a query the user has already changed.
+      if (_searchController.text.trim() != query) return;
 
-      final body = jsonDecode(response.body);
-      if (response.statusCode != 200 || body is! Map<String, dynamic>) {
-        _debugGoogleApiFailure(
-          'Places autocomplete',
-          status: null,
-          errorMessage: null,
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode != 200) {
+        _logGoogleApiFailure(
+          'Places (New) autocomplete',
+          status: PlacesNewApi.errorStatus(body),
           httpStatusCode: response.statusCode,
         );
         setState(() {
@@ -321,30 +686,14 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
         return;
       }
 
-      final status = body['status'] as String?;
-      final errorMessage = body['error_message'] as String?;
-      if (status != 'OK' && status != 'ZERO_RESULTS') {
-        _debugGoogleApiFailure(
-          'Places autocomplete',
-          status: status,
-          errorMessage: errorMessage,
-          httpStatusCode: response.statusCode,
-        );
-        setState(() {
-          _predictions = const [];
-          _isSearching = false;
-        });
-        return;
-      }
-
-      final rawPredictions = body['predictions'];
-      final predictions = rawPredictions is List
-          ? rawPredictions
-                .whereType<Map<String, dynamic>>()
-                .map(_PlacePrediction.fromJson)
-                .where((prediction) => prediction.placeId.isNotEmpty)
-                .toList()
-          : <_PlacePrediction>[];
+      final predictions = PlacesNewApi.parseAutocomplete(body)
+          .map(
+            (s) => _PlacePrediction(
+              placeId: s.placeId,
+              description: s.description,
+            ),
+          )
+          .toList();
 
       setState(() {
         _predictions = predictions;
@@ -363,192 +712,158 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
     _searchDebounce?.cancel();
     _searchFocusNode.unfocus();
     _searchController.text = prediction.description;
+    final requestId = ++_lookupRequestId;
     setState(() {
       _predictions = const [];
-      _selectedAddress = prediction.description;
       _isResolvingAddress = true;
+      _geocodeFailed = false;
     });
 
+    // LEGACY (C14): legacy Place Details — replaced by Places API (New).
+    // final uri =
+    //     Uri.https('maps.googleapis.com', '/maps/api/place/details/json', {
+    //       'place_id': prediction.placeId,
+    //       'fields': 'geometry,formatted_address,name',
+    //       'language': _mapsLanguage,
+    //       'key': _googleWebServicesApiKey,
+    //     });
+    // final response = await http.get(uri);
+    // ... status 'OK', result.geometry.location.{lat,lng},
+    //     result.formatted_address
     try {
-      final uri =
-          Uri.https('maps.googleapis.com', '/maps/api/place/details/json', {
-            'place_id': prediction.placeId,
-            'fields': 'geometry,formatted_address,name',
-            'language': 'ar',
-            'key': _googleWebServicesApiKey,
-          });
+      final response = await http.get(
+        PlacesNewApi.detailsUri(
+          prediction.placeId,
+          languageCode: _mapsLanguage,
+        ),
+        headers: PlacesNewApi.headers(
+          _googleWebServicesApiKey,
+          fieldMask: PlacesNewApi.detailsFieldMask,
+        ),
+      );
+      if (!mounted || requestId != _lookupRequestId) return;
+
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
+      final details = response.statusCode == 200
+          ? PlacesNewApi.parseDetails(body)
+          : null;
+      if (details == null) {
+        _logGoogleApiFailure(
+          'Places (New) details',
+          status: PlacesNewApi.errorStatus(body),
+          httpStatusCode: response.statusCode,
+        );
+        setState(() {
+          _isResolvingAddress = false;
+          _geocodeFailed = true;
+        });
+        return;
+      }
+
+      final nextLatLng = LatLng(details.lat, details.lng);
+      final formatted = details.formattedAddress;
+      final nextAddress = formatted != null && formatted.isNotEmpty
+          ? formatted
+          : prediction.description;
+
+      // Text and point come from the same place result.
+      setState(() {
+        _selectedLatLng = nextLatLng;
+        _resolvedLatLng = nextLatLng;
+        _resolvedAddress = nextAddress;
+        _isResolvingAddress = false;
+        _geocodeFailed = false;
+      });
+      _scheduleCoverageCheck(nextLatLng); // COV, right after the search pick
+
+      await _moveCameraTo(nextLatLng);
+    } catch (_) {
+      if (!mounted || requestId != _lookupRequestId) return;
+      setState(() {
+        _isResolvingAddress = false;
+        _geocodeFailed = true;
+      });
+    }
+  }
+
+  Future<void> _reverseGeocode(LatLng latLng) async {
+    if (!mounted) return;
+    final requestId = ++_lookupRequestId;
+    setState(() {
+      _isResolvingAddress = true;
+      _geocodeFailed = false;
+    });
+
+    String? address;
+    try {
+      final uri = Uri.https('maps.googleapis.com', '/maps/api/geocode/json', {
+        'latlng': '${latLng.latitude},${latLng.longitude}',
+        'language': _mapsLanguage,
+        'key': _googleWebServicesApiKey,
+      });
       final response = await http.get(uri);
-      if (!mounted) return;
+      if (!mounted || requestId != _lookupRequestId) return;
 
       final body = jsonDecode(response.body);
       final status = body is Map<String, dynamic>
           ? body['status'] as String?
           : null;
-      final errorMessage = body is Map<String, dynamic>
-          ? body['error_message'] as String?
-          : null;
-      if (response.statusCode != 200 ||
-          body is! Map<String, dynamic> ||
-          status != 'OK') {
-        _debugGoogleApiFailure(
-          'Place details',
-          status: status,
-          errorMessage: errorMessage,
-          httpStatusCode: response.statusCode,
-        );
-        setState(() => _isResolvingAddress = false);
-        return;
-      }
-
-      final result = body['result'] as Map<String, dynamic>?;
-      final geometry = result?['geometry'] as Map<String, dynamic>?;
-      final location = geometry?['location'] as Map<String, dynamic>?;
-      final lat = (location?['lat'] as num?)?.toDouble();
-      final lng = (location?['lng'] as num?)?.toDouble();
-      if (lat == null || lng == null) {
-        _debugGoogleApiFailure(
-          'Place details',
-          status: status,
-          errorMessage: errorMessage,
-          httpStatusCode: response.statusCode,
-        );
-        setState(() => _isResolvingAddress = false);
-        return;
-      }
-
-      final nextLatLng = LatLng(lat, lng);
-      final nextAddress =
-          (result?['formatted_address'] as String?)?.trim().isNotEmpty == true
-          ? (result!['formatted_address'] as String).trim()
-          : prediction.description;
-
-      setState(() {
-        _selectedLatLng = nextLatLng;
-        _selectedAddress = nextAddress;
-        _isResolvingAddress = false;
-      });
-
-      await _moveCameraTo(nextLatLng);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _isResolvingAddress = false);
-    }
-  }
-
-  Future<void> _reverseGeocodeSelectedLocation() async {
-    final latLng = _selectedLatLng;
-    if (!mounted) return;
-    final l10n = AppLocalizations.of(context)!;
-    setState(() => _isResolvingAddress = true);
-
-    try {
-      final uri = Uri.https('maps.googleapis.com', '/maps/api/geocode/json', {
-        'latlng': '${latLng.latitude},${latLng.longitude}',
-        'language': 'ar',
-        'key': _googleWebServicesApiKey,
-      });
-      final response = await http.get(uri);
-      if (!mounted) return;
-
-      final body = jsonDecode(response.body);
-      if (response.statusCode != 200 || body is! Map<String, dynamic>) {
-        _debugGoogleApiFailure(
-          'Geocoding',
-          status: null,
-          errorMessage: null,
-          httpStatusCode: response.statusCode,
-        );
-        setState(() {
-          _selectedAddress = l10n.mapPickerFailedAddress;
-          _isResolvingAddress = false;
-        });
-        return;
-      }
-
-      final status = body['status'] as String?;
-      final errorMessage = body['error_message'] as String?;
-      if (status != 'OK' && status != 'ZERO_RESULTS') {
-        _debugGoogleApiFailure(
-          'Geocoding',
-          status: status,
-          errorMessage: errorMessage,
-          httpStatusCode: response.statusCode,
-        );
-        setState(() {
-          _selectedAddress = l10n.mapPickerFailedAddress;
-          _isResolvingAddress = false;
-        });
-        return;
-      }
-
-      final results = body['results'];
-      String? address;
-      String? city;
-      String? neighborhood;
-      if (results is List && results.isNotEmpty) {
-        final firstResult = results.first;
-        if (firstResult is Map<String, dynamic>) {
-          address = firstResult['formatted_address'] as String?;
-          final addressComponents = firstResult['address_components'];
-          if (addressComponents is List) {
-            for (final component in addressComponents) {
-              if (component is Map<String, dynamic>) {
-                final types = component['types'] as List<dynamic>? ?? [];
-                if (types.contains('locality') ||
-                    types.contains('administrative_area_level_2')) {
-                  city ??= component['long_name'] as String?;
-                }
-                if (types.contains('sublocality') ||
-                    types.contains('neighborhood') ||
-                    types.contains('administrative_area_level_3')) {
-                  neighborhood ??= component['long_name'] as String?;
-                }
-              }
-            }
+      if (response.statusCode == 200 && status == 'OK') {
+        final results = (body as Map<String, dynamic>)['results'];
+        if (results is List && results.isNotEmpty) {
+          final first = results.first;
+          if (first is Map<String, dynamic>) {
+            address = (first['formatted_address'] as String?)?.trim();
           }
         }
+      } else {
+        _logGoogleApiFailure(
+          'Geocoding',
+          status: status,
+          httpStatusCode: response.statusCode,
+        );
       }
-
-      setState(() {
-        _selectedAddress = address?.trim().isNotEmpty == true
-            ? address!.trim()
-            : l10n.mapPickerFallbackAddress;
-        _selectedCity = city;
-        _selectedNeighborhood = neighborhood;
-        _isResolvingAddress = false;
-      });
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _selectedAddress = l10n.mapPickerFailedAddress;
-        _isResolvingAddress = false;
-      });
+      if (!mounted || requestId != _lookupRequestId) return;
     }
+
+    if (!mounted || requestId != _lookupRequestId) return;
+    setState(() {
+      _isResolvingAddress = false;
+      if (address != null && address.isNotEmpty) {
+        _resolvedLatLng = latLng;
+        _resolvedAddress = address;
+        _geocodeFailed = false;
+      } else {
+        // No text for this point: confirming stays disabled.
+        _resolvedLatLng = null;
+        _resolvedAddress = null;
+        _geocodeFailed = true;
+      }
+    });
   }
 
-  void _debugGoogleApiFailure(
+  void _logGoogleApiFailure(
     String apiName, {
     required String? status,
-    required String? errorMessage,
     required int httpStatusCode,
   }) {
     if (!kDebugMode) return;
     debugPrint(
-      '🗺️ $apiName failed: status=$status, error=$errorMessage, '
-      'http=$httpStatusCode | key=${_googleWebServicesApiKey.isEmpty ? "⚠️ EMPTY!" : "✅ ${_googleWebServicesApiKey.substring(0, 10)}..."}',
+      '[MapPicker] $apiName failed: status=$status, http=$httpStatusCode, '
+      'key=${_googleWebServicesApiKey.isEmpty ? 'missing' : 'present'}',
     );
   }
 
   void _confirmLocation() {
-    final l10n = AppLocalizations.of(context)!;
+    if (!_canConfirm) return;
+    final coverage = _currentCoverage;
     final result = MapPickerResult(
-      latitude: _selectedLatLng.latitude,
-      longitude: _selectedLatLng.longitude,
-      address: _selectedAddress.isEmpty
-          ? l10n.mapPickerFallbackAddress
-          : _selectedAddress,
-      city: _selectedCity,
-      neighborhood: _selectedNeighborhood,
+      latitude: _resolvedLatLng!.latitude,
+      longitude: _resolvedLatLng!.longitude,
+      address: _resolvedAddress!,
+      covered: coverage?.covered,
+      regionName: coverage?.displayName,
     );
 
     if (widget.mode == MapPickerMode.add ||
@@ -566,12 +881,14 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
 class _PlacePrediction {
   const _PlacePrediction({required this.placeId, required this.description});
 
-  factory _PlacePrediction.fromJson(Map<String, dynamic> json) {
-    return _PlacePrediction(
-      placeId: json['place_id'] as String? ?? '',
-      description: json['description'] as String? ?? '',
-    );
-  }
+  // LEGACY (C14): legacy Places prediction JSON — replaced by
+  // PlacesNewApi.parseAutocomplete.
+  // factory _PlacePrediction.fromJson(Map<String, dynamic> json) {
+  //   return _PlacePrediction(
+  //     placeId: json['place_id'] as String? ?? '',
+  //     description: json['description'] as String? ?? '',
+  //   );
+  // }
 
   final String placeId;
   final String description;
@@ -743,16 +1060,25 @@ class _PredictionsList extends StatelessWidget {
 class _MapPreview extends StatelessWidget {
   const _MapPreview({
     required this.initialLatLng,
+    required this.initialZoom,
     required this.onMapCreated,
     required this.onCameraMove,
     required this.onCameraIdle,
+    required this.onMyLocation,
+    required this.myLocationTooltip,
     required this.mapStyle,
+    this.cityBoundary = const [],
   });
 
+  /// Active city outline (Q8): shows where the service area is.
+  final List<LatLng> cityBoundary;
   final LatLng initialLatLng;
+  final double initialZoom;
   final ValueChanged<GoogleMapController> onMapCreated;
   final CameraPositionCallback onCameraMove;
   final VoidCallback onCameraIdle;
+  final VoidCallback onMyLocation;
+  final String myLocationTooltip;
   final String? mapStyle;
 
   @override
@@ -768,14 +1094,50 @@ class _MapPreview extends StatelessWidget {
             GoogleMap(
               initialCameraPosition: CameraPosition(
                 target: initialLatLng,
-                zoom: 14,
+                zoom: initialZoom,
               ),
+              // The map sits inside a scroll view: claim drag gestures so
+              // panning moves the map, not the page.
+              gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+                Factory<OneSequenceGestureRecognizer>(
+                  () => EagerGestureRecognizer(),
+                ),
+              },
               onMapCreated: onMapCreated,
               onCameraMove: onCameraMove,
               onCameraIdle: onCameraIdle,
               myLocationButtonEnabled: false,
               zoomControlsEnabled: false,
               style: mapStyle,
+              polygons: cityBoundary.length < 3
+                  ? const <Polygon>{}
+                  : {
+                      Polygon(
+                        polygonId: const PolygonId('active-city'),
+                        points: cityBoundary,
+                        strokeColor: AppColors.primary,
+                        strokeWidth: 2,
+                        fillColor: AppColors.primary.withValues(alpha: 0.06),
+                        consumeTapEvents: false,
+                      ),
+                    },
+            ),
+            PositionedDirectional(
+              end: 12,
+              bottom: 12,
+              child: Material(
+                color: AppColors.surfaceCard(context),
+                shape: const CircleBorder(),
+                elevation: 2,
+                child: IconButton(
+                  tooltip: myLocationTooltip,
+                  onPressed: onMyLocation,
+                  icon: Icon(
+                    Icons.my_location,
+                    color: AppColors.onSurface(context),
+                  ),
+                ),
+              ),
             ),
             IgnorePointer(
               child: SvgPicture.asset(
@@ -790,6 +1152,61 @@ class _MapPreview extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Takes the map's place while the service area is loading, failed, or
+/// there is none (never falls back to a hard-coded city).
+class _MapStatusBox extends StatelessWidget {
+  const _MapStatusBox({
+    required this.message,
+    required this.isLoading,
+    this.retryLabel,
+    this.onRetry,
+  });
+
+  final String message;
+  final bool isLoading;
+  final String? retryLabel;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 469,
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard(context),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (isLoading) ...[
+            const CircularProgressIndicator(),
+            const SizedBox(height: 16),
+          ] else
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Icon(
+                Icons.location_off_outlined,
+                size: 40,
+                color: AppColors.onSurface(context),
+              ),
+            ),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: AppTextStyles.body(context),
+          ),
+          if (retryLabel != null && onRetry != null) ...[
+            const SizedBox(height: 16),
+            OutlinedButton(onPressed: onRetry, child: Text(retryLabel!)),
+          ],
+        ],
       ),
     );
   }
@@ -838,11 +1255,14 @@ class _BottomBar extends StatelessWidget {
   const _BottomBar({required this.label, required this.onTap});
 
   final String label;
-  final VoidCallback onTap;
+
+  /// Null disables the button.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final bottomSafe = MediaQuery.of(context).padding.bottom;
+    final enabled = onTap != null;
 
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(16, 16, 16, bottomSafe + 20),
@@ -853,7 +1273,9 @@ class _BottomBar extends StatelessWidget {
           height: 48,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: AppColors.primary,
+            color: enabled
+                ? AppColors.primary
+                : AppColors.primary.withValues(alpha: 0.4),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Text(

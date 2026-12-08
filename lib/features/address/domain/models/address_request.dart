@@ -6,8 +6,6 @@ class AddressRequest {
     this.fullAddress,
     this.lat,
     this.lng,
-    this.city,
-    this.neighborhood,
     this.streetNumber,
     this.buildingNumber,
     this.floor,
@@ -20,12 +18,23 @@ class AddressRequest {
   final String? fullAddress;
   final double? lat;
   final double? lng;
-  final String? city;
-  final String? neighborhood;
   final String? streetNumber;
   final String? buildingNumber;
   final String? floor;
   final String? apartment;
   final String? addressType;
   final bool? isDefault;
+
+  /// Copy with [isDefault] cleared (not sent to the API).
+  AddressRequest withoutDefault() => AddressRequest(
+    label: label,
+    fullAddress: fullAddress,
+    lat: lat,
+    lng: lng,
+    streetNumber: streetNumber,
+    buildingNumber: buildingNumber,
+    floor: floor,
+    apartment: apartment,
+    addressType: addressType,
+  );
 }

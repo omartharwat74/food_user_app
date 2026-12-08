@@ -23,18 +23,25 @@ class MapPickerArgs {
   }
 }
 
+/// A confirmed map location: [address] is the geocoded text of exactly
+/// [latitude]/[longitude].
 class MapPickerResult {
   const MapPickerResult({
     required this.latitude,
     required this.longitude,
     required this.address,
-    this.city,
-    this.neighborhood,
+    this.covered,
+    this.regionName,
   });
 
   final double latitude;
   final double longitude;
   final String address;
-  final String? city;
-  final String? neighborhood;
+
+  /// `check-coverage` answer for this point (COV / Q1); null when the check
+  /// could not be made (the server still validates on save).
+  final bool? covered;
+
+  /// Delivery region (or city) name from `check-coverage`.
+  final String? regionName;
 }

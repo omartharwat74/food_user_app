@@ -20,6 +20,7 @@ import 'package:food_user_app/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:food_user_app/features/auth/presentation/bloc/auth_event.dart';
 import 'package:food_user_app/core/services/snackbar_service.dart';
 import 'package:food_user_app/core/di/injection_container.dart' as di;
+import 'package:food_user_app/features/wallet/presentation/cubit/wallet_cubit.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -156,11 +157,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _showDeleteAccountDialog(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
+    // B1 / Q9: warn that the wallet balance is lost with the account. Shows
+    // the amount when the wallet was already loaded and is not empty.
+    final wallet = context.read<WalletCubit>().state;
+    final balance = double.tryParse(wallet.walletData.balance) ?? 0;
+    final walletWarning = wallet.isLoaded && balance > 0
+        ? l10n.deleteAccountWalletBalanceWarning(
+            '${wallet.walletData.balance} ${wallet.walletData.currency}',
+          )
+        : l10n.deleteAccountWalletWarning;
+
     return showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(l10n.deleteAccountConfirmationTitle),
-        content: Text(l10n.deleteAccountConfirmationMessage),
+        // LEGACY (B1): content: Text(l10n.deleteAccountConfirmationMessage),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.deleteAccountConfirmationMessage),
+            const SizedBox(height: 12),
+            Text(
+              walletWarning,
+              style: const TextStyle(
+                color: AppColors.error,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),

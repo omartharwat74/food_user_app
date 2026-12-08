@@ -4,6 +4,8 @@ import 'package:food_user_app/features/profile/presentation/pages/verify_phone_o
 import 'package:food_user_app/features/auth/presentation/pages/complete_profile_args.dart';
 
 import 'route_names.dart';
+import 'auth_session.dart';
+import '../../features/auth/presentation/bloc/auth_bloc.dart';
 import '../../features/splash/presentation/pages/splash_screen.dart';
 import '../../features/onboarding/presentation/pages/onboarding_screen.dart';
 import '../../features/auth/presentation/pages/auth_entry_screen.dart';
@@ -14,11 +16,12 @@ import '../../features/auth/presentation/pages/terms_and_conditions_screen.dart'
 import '../../features/main/presentation/pages/main_layout.dart';
 import '../../features/home/presentation/pages/search_screen.dart';
 import '../../features/home/presentation/pages/search_results_screen.dart';
+import '../../features/home/presentation/pages/spotlight_stores_screen.dart';
+import '../../features/notifications/presentation/pages/notifications_screen.dart';
 import '../../features/restaurant/presentation/models/restaurant_detail_args.dart';
 import '../../features/restaurant/presentation/pages/restaurant_detail_screen.dart';
 
 import '../../features/restaurant/presentation/pages/restaurant_search_screen.dart';
-import '../../features/restaurant/presentation/pages/menu_item_detail_screen.dart';
 import '../../features/restaurant/presentation/cubit/product_detail_cubit.dart';
 import '../../features/restaurant/domain/entities/menu_item.dart';
 import '../../features/cart/presentation/pages/cart_screen.dart';
@@ -26,12 +29,10 @@ import '../../features/product/presentation/pages/product_details_screen.dart';
 import '../../features/checkout/presentation/pages/checkout_screen.dart';
 import '../../features/checkout/domain/entities/map_picker_result.dart';
 import '../../features/checkout/presentation/pages/address_selection_screen.dart';
-import '../../features/checkout/presentation/pages/add_edit_address_screen.dart';
 import '../../features/checkout/presentation/pages/map_picker_screen.dart';
 import '../../features/checkout/presentation/pages/payment_method_screen.dart';
 import '../../features/checkout/presentation/pages/order_confirmation_screen.dart';
 import '../../features/order/domain/entities/order.dart';
-import '../../features/order/presentation/pages/order_tracking_screen.dart';
 import '../../features/order/presentation/pages/order_detail_screen.dart';
 import '../../features/order/presentation/utils/order_status_mapper.dart';
 import '../../features/order/presentation/pages/order_history_screen.dart';
@@ -53,7 +54,6 @@ import '../../features/service_listing/presentation/models/service_listing_type.
 import '../../features/service_listing/presentation/pages/service_listing_screen.dart';
 import '../../features/search/presentation/pages/unified_results_screen.dart';
 import '../../features/search/presentation/models/results_config.dart';
-import '../../features/market/presentation/pages/markets_list_screen.dart';
 import '../../features/market/presentation/pages/market_details_screen.dart';
 import '../../features/market/presentation/pages/store_search_screen.dart';
 import '../../features/store/presentation/cubit/store_search/store_search_cubit.dart';
@@ -64,17 +64,31 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:food_user_app/core/di/injection_container.dart';
 import 'package:food_user_app/features/home/presentation/cubit/home_cubits.dart';
 
+// LEGACY (C17 / L9): imports for the commented-out routes below.
+// import '../../features/checkout/presentation/pages/add_edit_address_screen.dart';
+// import '../../features/order/presentation/pages/order_tracking_screen.dart';
+// LEGACY (C15): imports for the commented-out routes below.
+// import '../../features/market/presentation/pages/markets_list_screen.dart';
+// import '../../features/restaurant/presentation/pages/menu_item_detail_screen.dart';
+
 class AppRouter {
   AppRouter._();
 
   static final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey =
       GlobalKey<ScaffoldMessengerState>();
 
+  /// Login state as seen by the router guard (L10).
+  static final AuthSession authSession = sl.isRegistered<AuthBloc>()
+      ? AuthSession(
+          states: sl<AuthBloc>().stream,
+          initialState: sl<AuthBloc>().state,
+        )
+      : AuthSession();
+
   static final router = GoRouter(
-    // Auth UI Preview Mode: start from splash for design review.
-    // TODO: Decide startup route once real auth/onboarding is ready.
     initialLocation: RouteNames.splash,
-    // TODO: add redirect guard (auth check)
+    refreshListenable: authSession,
+    redirect: (context, state) => authSession.redirect(state.uri),
     routes: [
       GoRoute(path: RouteNames.splash, builder: (c, s) => const SplashScreen()),
       GoRoute(
@@ -83,7 +97,10 @@ class AppRouter {
       ),
       GoRoute(
         path: RouteNames.authEntry,
-        builder: (c, s) => const AuthEntryScreen(),
+        builder: (c, s) {
+          authSession.rememberReturnFromLoginUri(s.uri);
+          return const AuthEntryScreen();
+        },
       ),
       GoRoute(
         path: RouteNames.phoneAuth,
@@ -197,10 +214,11 @@ class AppRouter {
           restaurantId: s.pathParameters['id'] ?? 'az-al-sham',
         ),
       ),
-      GoRoute(
-        path: RouteNames.marketsList,
-        builder: (c, s) => const MarketsListScreen(),
-      ),
+      // LEGACY (C15): no navigation reaches `/markets` — kept commented.
+      // GoRoute(
+      //   path: RouteNames.marketsList,
+      //   builder: (c, s) => const MarketsListScreen(),
+      // ),
       GoRoute(
         path: RouteNames.marketDetail,
         builder: (c, s) =>
@@ -236,17 +254,18 @@ class AppRouter {
           return UnifiedResultsScreen(config: config);
         },
       ),
-      GoRoute(
-        path: RouteNames.menuItemDetail,
-        builder: (c, s) {
-          final item = s.extra as MenuItem;
-          return BlocProvider<ProductDetailCubit>(
-            create: (_) =>
-                sl<ProductDetailCubit>()..fetchProductDetails(item.id),
-            child: MenuItemDetailScreen(item: item),
-          );
-        },
-      ),
+      // LEGACY (C15): no navigation reaches `/menu-item/:id` — kept commented.
+      // GoRoute(
+      //   path: RouteNames.menuItemDetail,
+      //   builder: (c, s) {
+      //     final item = s.extra as MenuItem;
+      //     return BlocProvider<ProductDetailCubit>(
+      //       create: (_) =>
+      //           sl<ProductDetailCubit>()..fetchProductDetails(item.id),
+      //       child: MenuItemDetailScreen(item: item),
+      //     );
+      //   },
+      // ),
       GoRoute(path: RouteNames.cart, builder: (c, s) => const CartScreen()),
       GoRoute(
         path: RouteNames.productDetails,
@@ -335,15 +354,17 @@ class AppRouter {
         path: RouteNames.addressSelection,
         builder: (c, s) => const AddressSelectionScreen(),
       ),
-      GoRoute(
-        path: RouteNames.addEditAddress,
-        builder: (c, s) {
-          final result = s.extra is MapPickerResult
-              ? s.extra as MapPickerResult
-              : null;
-          return AddEditAddressScreen(mapResult: result);
-        },
-      ),
+      // LEGACY (C17): old checkout address editor — replaced by the profile
+      // address book flow. Kept commented for reference.
+      // GoRoute(
+      //   path: RouteNames.addEditAddress,
+      //   builder: (c, s) {
+      //     final result = s.extra is MapPickerResult
+      //         ? s.extra as MapPickerResult
+      //         : null;
+      //     return AddEditAddressScreen(mapResult: result);
+      //   },
+      // ),
       GoRoute(
         path: RouteNames.mapPicker,
         builder: (c, s) {
@@ -364,13 +385,15 @@ class AppRouter {
           return OrderConfirmationScreen(orderId: orderId);
         },
       ),
-      GoRoute(
-        path: RouteNames.orderTracking,
-        builder: (c, s) {
-          final orderId = s.pathParameters['id'] ?? '';
-          return OrderTrackingScreen(orderId: orderId);
-        },
-      ),
+      // LEGACY (L9/B5c): tracking screen removed — confirmation opens order
+      // details instead. Kept commented for reference.
+      // GoRoute(
+      //   path: RouteNames.orderTracking,
+      //   builder: (c, s) {
+      //     final orderId = s.pathParameters['id'] ?? '';
+      //     return OrderTrackingScreen(orderId: orderId);
+      //   },
+      // ),
       GoRoute(
         path: RouteNames.orderDetail,
         pageBuilder: (c, s) {
@@ -520,6 +543,17 @@ class AppRouter {
         },
       ),
       GoRoute(path: RouteNames.about, builder: (c, s) => const AboutScreen()),
+      GoRoute(
+        path: RouteNames.spotlightStores,
+        builder: (c, s) => SpotlightStoresScreen(
+          spotlightId: int.tryParse(s.pathParameters['id'] ?? '') ?? 0,
+          title: s.uri.queryParameters['name'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: RouteNames.notifications,
+        builder: (c, s) => const NotificationsScreen(),
+      ),
     ],
   );
 }

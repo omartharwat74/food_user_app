@@ -20,6 +20,7 @@ import 'package:food_user_app/features/cart/presentation/cubit/cart_cubit.dart';
 import 'package:food_user_app/features/payment/presentation/cubit/checkout_cubit.dart';
 import 'package:food_user_app/features/payment/presentation/cubit/payment_method_cubit.dart';
 import 'package:food_user_app/features/wallet/presentation/cubit/wallet_cubit.dart';
+import 'package:food_user_app/core/testing/test_location.dart';
 
 class App extends StatelessWidget {
   const App({
@@ -91,6 +92,10 @@ class App extends StatelessWidget {
                       : AppTheme.darkEnglish,
                   themeMode: themeController.themeMode,
                   routerConfig: AppRouter.router,
+                  // TEST ONLY: fixed "TEST GPS" switch (hidden in store
+                  // builds). See TestLocation.
+                  builder: (context, child) =>
+                      TestLocationToggle(child: child ?? const SizedBox()),
                 );
               },
             ),

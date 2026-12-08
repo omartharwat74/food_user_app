@@ -38,4 +38,11 @@ abstract class HomeRepository {
 
   /// `GET /api/v1/spotlights`
   Future<Either<Failure, List<Spotlight>>> getSpotlights({int? sectionId});
+
+  /// `GET /api/v1/spotlights/stores` — paginated stores of one spotlight.
+  Future<Either<Failure, StoreListResult>> getSpotlightStores({
+    required int spotlightId,
+    int page = 1,
+    int perPage = 10,
+  });
 }

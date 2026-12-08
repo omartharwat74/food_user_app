@@ -160,6 +160,10 @@ class CartStoreBriefDto {
   final num? minOrderAmount;
   final String? address;
 
+  /// Store coordinates (Q6): numbers, or null when the store has none.
+  final num? lat;
+  final num? lng;
+
   CartStoreBriefDto({
     required this.id,
     required this.name,
@@ -167,6 +171,8 @@ class CartStoreBriefDto {
     this.deliveryFee,
     this.minOrderAmount,
     this.address,
+    this.lat,
+    this.lng,
   });
 
   factory CartStoreBriefDto.fromJson(Map<String, dynamic> json) =>
@@ -179,6 +185,8 @@ class CartStoreBriefDto {
     name: name,
     image: image,
     address: address,
+    lat: lat?.toDouble(),
+    lng: lng?.toDouble(),
     deliveryFee: deliveryFee,
     minOrderAmount: minOrderAmount,
   );
@@ -212,7 +220,10 @@ extension CartResponseDtoMapper on CartResponseDto {
           )
           .toList(),
       subtotal: (data.summary?.itemsSubtotal ?? 0).toDouble(),
-      deliveryFee: (data.summary?.delivery ?? 0).toDouble(),
+      // Null when the server did not price delivery; never assumed to be 0
+      // for a delivery cart.
+      deliveryFee: data.summary?.delivery?.toDouble() ??
+          ((data.selfPickup ?? data.summary?.selfPickup ?? false) ? 0.0 : null),
       tax: (data.summary?.tax ?? 0).toDouble(),
       discount:
           ((data.summary?.offerDiscount ?? 0) +

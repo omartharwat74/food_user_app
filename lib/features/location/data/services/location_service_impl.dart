@@ -1,9 +1,12 @@
 import 'package:geolocator/geolocator.dart';
+import 'package:food_user_app/core/testing/test_location.dart';
 import 'package:food_user_app/features/location/domain/services/location_service.dart';
 
 class LocationServiceImpl implements LocationService {
   @override
   Future<Position> getCurrentLocation() async {
+    // TEST ONLY: "TEST GPS" switch → New Damietta.
+    if (TestLocation.active) return TestLocation.position;
     final isEnabled = await isLocationServiceEnabled();
     if (!isEnabled) {
       throw Exception('Location services are disabled');

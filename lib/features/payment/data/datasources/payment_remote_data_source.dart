@@ -2,14 +2,13 @@ import 'package:dio/dio.dart';
 import 'package:food_user_app/core/constants/api_endpoints.dart';
 import 'package:food_user_app/features/payment/data/models/payment_card_dto.dart';
 import 'package:food_user_app/features/payment/data/models/save_card_request_dto.dart';
-import 'package:food_user_app/features/payment/data/models/checkout_request_dto.dart';
-import 'package:food_user_app/features/payment/data/models/checkout_response_dto.dart';
+// LEGACY (C15): import 'package:food_user_app/features/payment/data/models/checkout_request_dto.dart';
+// LEGACY (C15): import 'package:food_user_app/features/payment/data/models/checkout_response_dto.dart';
 
 abstract class PaymentRemoteDataSource {
   Future<List<PaymentCardDto>> getSavedCards();
   Future<PaymentCardDto> saveCard(SaveCardRequestDto request);
   Future<void> deleteCard(String cardId);
-  Future<CheckoutResponseDto> checkout(CheckoutRequestDto request);
 }
 
 class PaymentRemoteDataSourceImpl implements PaymentRemoteDataSource {
@@ -46,13 +45,18 @@ class PaymentRemoteDataSourceImpl implements PaymentRemoteDataSource {
   Future<void> deleteCard(String cardId) async {
     await dio.delete(ApiEndpoints.userCardDelete(cardId));
   }
-
-  @override
-  Future<CheckoutResponseDto> checkout(CheckoutRequestDto request) async {
-    final response = await dio.post(
-      ApiEndpoints.checkout,
-      data: request.toJson(),
-    );
-    return CheckoutResponseDto.fromJson(response.data);
-  }
 }
+
+// ── LEGACY (C15): unused members removed from `abstract class PaymentRemoteDataSource` ──
+// Original code from HEAD, commented out. Uncomment inside the class to restore.
+//   Future<CheckoutResponseDto> checkout(CheckoutRequestDto request);
+//
+//   @override
+//   Future<CheckoutResponseDto> checkout(CheckoutRequestDto request) async {
+//     final response = await dio.post(
+//       ApiEndpoints.checkout,
+//       data: request.toJson(),
+//     );
+//     return CheckoutResponseDto.fromJson(response.data);
+//   }
+//

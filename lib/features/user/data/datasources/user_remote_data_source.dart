@@ -101,7 +101,8 @@ class UserRemoteDataSourceImpl implements UserRemoteDataSource {
   @override
   Future<void> deleteAccount() async {
     try {
-      await _dio.delete<dynamic>(ApiEndpoints.user);
+      // LEGACY (B1 / Q9): await _dio.delete<dynamic>(ApiEndpoints.user);
+      await _dio.delete<dynamic>(ApiEndpoints.profileDeleteAccount);
     } on DioException catch (e) {
       throw DioErrorMapper.map(e);
     }

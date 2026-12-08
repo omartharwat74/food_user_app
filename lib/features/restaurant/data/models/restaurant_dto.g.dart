@@ -18,6 +18,7 @@ _RestaurantDto _$RestaurantDtoFromJson(Map<String, dynamic> json) =>
       deliveryTimeMin: (json['prep_time_from'] as num?)?.toInt(),
       deliveryTimeMax: (json['prep_time_to'] as num?)?.toInt(),
       deliveryFee: (json['delivery_fee'] as num?)?.toDouble(),
+      minOrderAmount: (json['min_order_amount'] as num?)?.toDouble(),
       isFavorited: const IntBoolConverter().fromJson(json['is_favorited']),
       logoUrl: json['logo'] as String?,
       coverUrl: json['cover'] as String?,
@@ -51,6 +52,7 @@ Map<String, dynamic> _$RestaurantDtoToJson(_RestaurantDto instance) =>
       'prep_time_from': instance.deliveryTimeMin,
       'prep_time_to': instance.deliveryTimeMax,
       'delivery_fee': instance.deliveryFee,
+      'min_order_amount': instance.minOrderAmount,
       'is_favorited': _$JsonConverterToJson<dynamic, bool>(
         instance.isFavorited,
         const IntBoolConverter().toJson,

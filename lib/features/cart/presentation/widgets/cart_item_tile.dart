@@ -143,33 +143,12 @@ class CartItemTile extends StatelessWidget {
   }
 
   Widget _buildQuantityControl(BuildContext context, bool updating) {
-    if (updating) {
-      return Container(
-        height: 38,
-        decoration: BoxDecoration(
-          color: AppColors.surfaceCard(context),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.border(context), width: 0.5),
-        ),
-        alignment: Alignment.center,
-        child: const SizedBox(
-          width: 20,
-          height: 20,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
-          ),
-        ),
-      );
-    }
-
     return _QuantityControl(
       quantity: item.quantity,
       onIncrement: onIncrement,
       onDecrement: onDecrement,
     );
-  }
-}
+  }}
 
 class _QuantityControl extends StatelessWidget {
   const _QuantityControl({

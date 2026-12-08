@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:intl/intl.dart';
+import 'package:food_user_app/core/utils/app_language.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class LanguageInterceptor extends Interceptor {
@@ -9,27 +9,7 @@ class LanguageInterceptor extends Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    String language = 'ar';
-
-    final saved = prefs.getString('app_locale');
-    if (saved == 'ar' || saved == 'en') {
-      language = saved!;
-    } else if (Intl.defaultLocale != null &&
-        (Intl.defaultLocale!.startsWith('ar') ||
-            Intl.defaultLocale!.startsWith('en'))) {
-      language = Intl.defaultLocale!.startsWith('ar') ? 'ar' : 'en';
-    } else {
-      try {
-        final current = Intl.getCurrentLocale();
-        if (current.toLowerCase().startsWith('en')) {
-          language = 'en';
-        } else {
-          language = 'ar';
-        }
-      } catch (_) {
-        language = 'ar';
-      }
-    }
+    final language = AppLanguage.resolve(prefs);
 
     // Set standard Accept-Language and backend alias headers
     options.headers['Accept-Language'] = language;

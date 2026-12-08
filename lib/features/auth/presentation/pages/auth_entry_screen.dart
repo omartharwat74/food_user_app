@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'package:food_user_app/core/constants/app_assets.dart';
+import 'package:food_user_app/core/router/app_router.dart';
+import 'package:food_user_app/core/router/auth_session.dart';
 import 'package:food_user_app/core/router/route_names.dart';
 import 'package:food_user_app/core/theme/app_colors.dart';
 import 'package:food_user_app/core/theme/text_styles.dart';
@@ -75,7 +77,7 @@ class AuthEntryScreen extends StatelessWidget {
                   addressController.addresses.isEmpty) {
                 context.go('${RouteNames.addressBookAddMap}?isOnboarding=true');
               } else {
-                context.go(RouteNames.home);
+                goAfterLogin(context, AppRouter.authSession);
               }
             });
           } else if (state is AuthGuest) {

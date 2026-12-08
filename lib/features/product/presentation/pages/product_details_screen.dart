@@ -722,18 +722,19 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   }
 
   Future<void> _showNotesDialog() async {
-    final notes = await showGeneralDialog<String>(
+    final notes = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       barrierColor: AppColors.overlay(context),
-      barrierDismissible: false,
-      transitionDuration: const Duration(milliseconds: 150),
-      pageBuilder: (dialogContext, animation, secondaryAnimation) {
-        return ProductNotesDialog(initialNotes: _notes);
-      },
-      transitionBuilder: (context, animation, secondaryAnimation, child) {
-        return FadeTransition(opacity: animation, child: child);
+      useSafeArea: true,
+      builder: (context) {
+        return ProductNotesBottomSheet(
+          initialNotes: _notes,
+        );
       },
     );
+
     if (!mounted || notes == null) return;
 
     setState(() => _notes = notes);
@@ -950,27 +951,29 @@ class _SavedProductNotes extends StatelessWidget {
   }
 }
 
-class ProductNotesDialog extends StatefulWidget {
-  const ProductNotesDialog({required this.initialNotes, super.key});
+class ProductNotesBottomSheet extends StatefulWidget {
+  const ProductNotesBottomSheet({
+    required this.initialNotes,
+    super.key,
+  });
 
   final String initialNotes;
 
   @override
-  State<ProductNotesDialog> createState() => _ProductNotesDialogState();
+  State<ProductNotesBottomSheet> createState() =>
+      _ProductNotesBottomSheetState();
 }
 
-class _ProductNotesDialogState extends State<ProductNotesDialog> {
-  static const _dialogHeight = 271.0;
-  static const _dialogMaxWidth = 375.0;
-  static const _keyboardGap = 20.0;
-  static const _minimumTopMargin = 20.0;
-
+class _ProductNotesBottomSheetState
+    extends State<ProductNotesBottomSheet> {
   late final TextEditingController _controller;
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.initialNotes);
+    _controller = TextEditingController(
+      text: widget.initialNotes,
+    );
   }
 
   @override
@@ -979,101 +982,41 @@ class _ProductNotesDialogState extends State<ProductNotesDialog> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-
-    return Material(
-      color: AppColors.transparent,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final dialogWidth = constraints.maxWidth < _dialogMaxWidth
-              ? constraints.maxWidth
-              : _dialogMaxWidth;
-          final centeredTop = (constraints.maxHeight - _dialogHeight) / 2;
-          final keyboardSafeTop =
-              constraints.maxHeight -
-              keyboardInset -
-              _keyboardGap -
-              _dialogHeight;
-          final top = _resolveDialogTop(
-            centeredTop: centeredTop,
-            keyboardSafeTop: keyboardSafeTop,
-            keyboardInset: keyboardInset,
-          );
-
-          return Stack(
-            children: [
-              Positioned.fill(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    FocusManager.instance.primaryFocus?.unfocus();
-                    Navigator.of(context).pop();
-                  },
-                  child: const SizedBox.expand(),
-                ),
-              ),
-              AnimatedPositionedDirectional(
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOut,
-                top: top,
-                start: 0,
-                end: 0,
-                child: Align(
-                  alignment: AlignmentDirectional.topCenter,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-                    child: SizedBox(
-                      width: dialogWidth,
-                      height: _dialogHeight,
-                      child: Material(
-                        color: AppColors.scaffoldBackground(context),
-                        borderRadius: BorderRadius.circular(12),
-                        clipBehavior: Clip.antiAlias,
-                        child: _ProductNotesDialogContent(
-                          controller: _controller,
-                          l10n: l10n,
-                          fieldBorder: _fieldBorder,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  double _resolveDialogTop({
-    required double centeredTop,
-    required double keyboardSafeTop,
-    required double keyboardInset,
-  }) {
-    if (keyboardInset <= 0) {
-      return centeredTop.clamp(_minimumTopMargin, double.infinity).toDouble();
-    }
-
-    if (keyboardSafeTop < _minimumTopMargin) {
-      return _minimumTopMargin;
-    }
-
-    return centeredTop.clamp(_minimumTopMargin, keyboardSafeTop).toDouble();
-  }
-
-  OutlineInputBorder _fieldBorder(BuildContext context, Color color) {
+  OutlineInputBorder _fieldBorder(
+      BuildContext context,
+      Color color,
+      ) {
     return OutlineInputBorder(
       borderRadius: BorderRadius.circular(10),
       borderSide: BorderSide(color: color, width: 0.5),
     );
   }
-}
 
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Material(
+        color: AppColors.scaffoldBackground(context),
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(20),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: SingleChildScrollView(
+          child: _ProductNotesDialogContent(
+            controller: _controller,
+            l10n: l10n,
+            fieldBorder: _fieldBorder,
+          ),
+        ),
+      ),
+    );
+  }
+}
 class _ProductNotesDialogContent extends StatelessWidget {
   const _ProductNotesDialogContent({
     required this.controller,
@@ -1366,7 +1309,7 @@ class _BottomQuantityControl extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: SizedBox(
-              width: 20,
+              width: 25,
               child: Text(
                 '$quantity',
                 textAlign: TextAlign.center,

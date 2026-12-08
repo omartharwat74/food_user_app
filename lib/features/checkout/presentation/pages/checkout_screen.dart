@@ -7,7 +7,6 @@ import 'package:food_user_app/core/router/route_names.dart';
 import 'package:food_user_app/core/theme/app_colors.dart';
 import 'package:food_user_app/core/theme/text_styles.dart';
 import 'package:food_user_app/core/widgets/keyboard_dismiss_on_tap.dart';
-import 'package:food_user_app/features/checkout/domain/entities/map_picker_result.dart';
 import 'package:food_user_app/features/checkout/presentation/widgets/payment_options_section.dart';
 import 'package:food_user_app/features/profile/presentation/controllers/saved_addresses_controller.dart';
 import 'package:food_user_app/features/profile/presentation/controllers/saved_addresses_scope.dart';
@@ -19,6 +18,7 @@ import 'package:food_user_app/features/profile/presentation/bloc/profile_bloc.da
 import 'package:food_user_app/features/profile/presentation/bloc/profile_event.dart';
 import 'package:food_user_app/core/utils/extensions/context_ext.dart';
 import 'package:food_user_app/l10n/app_localizations.dart';
+import 'package:food_user_app/core/errors/failures.dart';
 import 'package:food_user_app/core/utils/price_extension.dart';
 import 'package:food_user_app/core/widgets/app_directional_icons.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -27,10 +27,8 @@ import 'package:food_user_app/features/cart/presentation/cubit/cart_cubit.dart';
 import 'package:food_user_app/features/cart/presentation/cubit/cart_state.dart';
 import 'package:food_user_app/features/payment/presentation/cubit/checkout_cubit.dart';
 import 'package:food_user_app/features/payment/presentation/cubit/checkout_state.dart';
-import 'package:food_user_app/features/restaurant/domain/repositories/restaurant_repository.dart';
-import 'package:food_user_app/features/restaurant/presentation/cubit/restaurant_detail_cubit.dart';
-import 'package:food_user_app/features/store/presentation/cubit/store_detail_cubit.dart';
-import 'package:food_user_app/core/utils/store_address_cache.dart';
+// LEGACY (L5 / Q6): only used by the stores/show fallback.
+// import 'package:food_user_app/features/restaurant/domain/repositories/restaurant_repository.dart';
 
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({
@@ -56,115 +54,111 @@ class CheckoutScreen extends StatefulWidget {
 
 class _CheckoutScreenState extends State<CheckoutScreen> {
   CheckoutPaymentOption _paymentOption = CheckoutPaymentOption.cash;
-  MapPickerResult? _selectedAddress;
-  String? _fetchedStoreAddress;
-  bool _isFetchingStoreAddress = false;
+
+  /// Pickup branch address passed in by the caller; the cart's own
+  /// `data.store.address` (Q6 / L5) wins when present.
+  String? _branchAddress;
+  // LEGACY (L5 / Q6): only needed by the `stores/show` fallback below.
+  // String? _branchAddressStoreId;
+  // bool _isFetchingStoreAddress = false;
+
+  /// The address id shown to the user on the last build. The order is only
+  /// placed if it still matches what will be sent.
+  String? _displayedAddressId;
+
+  /// Address id the cart was last asked to be priced for, so pricing is
+  /// requested once per selection change.
+  int? _pricingRequestedFor;
 
   @override
   void initState() {
     super.initState();
-    _initInitialAddress();
-    _fetchStoreAddressIfNeeded();
+    final initial = widget.restaurantAddress?.trim();
+    if (initial != null && initial.isNotEmpty) {
+      _branchAddress = initial;
+      // LEGACY (L5 / Q6): _branchAddressStoreId = widget.storeId;
+    }
+    // LEGACY (L5 / Q6): GET /cart now returns data.store.address/lat/lng, so
+    // the stores/show fallback is no longer called.
+    // WidgetsBinding.instance.addPostFrameCallback((_) {
+    //   if (!mounted) return;
+    //   _fetchStoreAddressIfNeeded();
+    // });
   }
 
-  String? _resolveStoreId(Cart? cart) {
-    if (widget.storeId != null &&
-        widget.storeId!.isNotEmpty &&
-        widget.storeId != '0') {
-      return widget.storeId;
-    }
-    if (cart?.store?.id != null && cart!.store!.id != 0) {
-      return cart.store!.id.toString();
-    }
-    if (cart?.restaurantId != null &&
-        cart!.restaurantId!.isNotEmpty &&
-        cart.restaurantId != '0') {
-      return cart.restaurantId;
-    }
-    if (StoreDetailCubit.lastLoadedStore?.id != null &&
-        StoreDetailCubit.lastLoadedStore!.id.isNotEmpty &&
-        StoreDetailCubit.lastLoadedStore!.id != '0') {
-      return StoreDetailCubit.lastLoadedStore!.id;
-    }
-    if (RestaurantDetailCubit.lastLoadedRestaurant?.id != null &&
-        RestaurantDetailCubit.lastLoadedRestaurant!.id.isNotEmpty &&
-        RestaurantDetailCubit.lastLoadedRestaurant!.id != '0') {
-      return RestaurantDetailCubit.lastLoadedRestaurant!.id;
-    }
+  Cart? get _currentCart => context.read<CartCubit>().state.maybeWhen(
+    loaded: (c, _, _) => c,
+    error: (c, _, _) => c,
+    orElse: () => null,
+  );
+
+  // LEGACY (L5 / Q6): store id for the stores/show fallback — unused now.
+  // /// The store is always the cart's store.
+  // String? _cartStoreId(Cart? cart) {
+    // final id = cart?.store?.id;
+    // if (id != null && id != 0) return id.toString();
+    // final fromArgs = widget.storeId;
+    // if (fromArgs != null && fromArgs.isNotEmpty && fromArgs != '0') {
+      // return fromArgs;
+    // }
+    // return null;
+  // }
+
+  /// Branch address carried by the cart response itself, if any.
+  String? _cartBranchAddress(Cart? cart) {
+    final fromStore = cart?.store?.address?.trim();
+    if (fromStore != null && fromStore.isNotEmpty) return fromStore;
+    final legacy = cart?.restaurantAddress?.trim();
+    if (legacy != null && legacy.isNotEmpty) return legacy;
     return null;
   }
 
-  void _initInitialAddress() {
-    if (widget.restaurantAddress != null &&
-        widget.restaurantAddress!.trim().isNotEmpty) {
-      _fetchedStoreAddress = widget.restaurantAddress!.trim();
-      return;
-    }
-    final cart = context.read<CartCubit>().state.maybeWhen(
-      loaded: (c, _, _) => c,
-      orElse: () => null,
-    );
-    final storeId = _resolveStoreId(cart);
-    final cached = StoreAddressCache.get(storeId);
-    if (cached != null && cached.isNotEmpty) {
-      _fetchedStoreAddress = cached;
-      return;
-    }
-    final storeAddress = StoreDetailCubit.lastLoadedStore?.address.trim();
-    if (storeAddress != null && storeAddress.isNotEmpty) {
-      _fetchedStoreAddress = storeAddress;
-      return;
-    }
-    final restaurantAddress =
-        RestaurantDetailCubit.lastLoadedRestaurant?.address.trim();
-    if (restaurantAddress != null && restaurantAddress.isNotEmpty) {
-      _fetchedStoreAddress = restaurantAddress;
-      return;
+  /// Why delivery is blocked for the selected address (OOZ / Q2).
+  static String _addressIssueMessage(
+    AppLocalizations l10n,
+    CartAddressIssue? issue,
+  ) {
+    switch (issue) {
+      case CartAddressIssue.outsideDeliveryArea:
+        return l10n.checkoutAddressOutsideDeliveryArea;
+      case CartAddressIssue.missingCoordinates:
+        return l10n.checkoutAddressMissingCoordinates;
+      case CartAddressIssue.notFound:
+        return l10n.checkoutAddressNotFound;
+      case CartAddressIssue.required:
+      case null:
+        return l10n.checkoutSelectAddressForDelivery;
     }
   }
 
-  Future<void> _fetchStoreAddressIfNeeded() async {
-    final cart = context.read<CartCubit>().state.maybeWhen(
-      loaded: (c, _, _) => c,
-      orElse: () => null,
-    );
-    final storeId = _resolveStoreId(cart);
-
-    if (storeId != null && storeId.isNotEmpty && storeId != '0') {
-      final cached = StoreAddressCache.get(storeId);
-      if (cached != null && cached.isNotEmpty) {
-        if (_fetchedStoreAddress != cached && mounted) {
-          setState(() {
-            _fetchedStoreAddress = cached;
-          });
-        }
-        return;
-      }
-
-      if (_isFetchingStoreAddress || _fetchedStoreAddress != null) return;
-
-      if (di.sl.isRegistered<RestaurantRepository>()) {
-        _isFetchingStoreAddress = true;
-        final result =
-            await di.sl<RestaurantRepository>().getStoreDetails(storeId);
-        result.fold(
-          (_) {
-            _isFetchingStoreAddress = false;
-          },
-          (restaurant) {
-            _isFetchingStoreAddress = false;
-            StoreAddressCache.set(storeId, restaurant.address);
-            StoreAddressCache.set(restaurant.id, restaurant.address);
-            if (mounted && restaurant.address.trim().isNotEmpty) {
-              setState(() {
-                _fetchedStoreAddress = restaurant.address.trim();
-              });
-            }
-          },
-        );
-      }
-    }
-  }
+  // LEGACY (L5 / Q6): stores/show fallback for the branch address — the cart
+  // response carries it now (data.store.address). Kept for reference.
+  // Future<void> _fetchStoreAddressIfNeeded() async {
+    // final cart = _currentCart;
+    // if (_cartBranchAddress(cart) != null) return;
+    // final storeId = _cartStoreId(cart);
+    // if (storeId == null || _isFetchingStoreAddress) return;
+    // if (_branchAddressStoreId == storeId &&
+        // (_branchAddress?.isNotEmpty ?? false)) {
+      // return;
+    // }
+    // if (!di.sl.isRegistered<RestaurantRepository>()) return;
+  //
+    // _isFetchingStoreAddress = true;
+    // final result = await di.sl<RestaurantRepository>().getStoreDetails(
+      // storeId,
+    // );
+    // _isFetchingStoreAddress = false;
+    // if (!mounted) return;
+    // result.fold((_) {}, (store) {
+      // final address = store.address.trim();
+      // if (address.isEmpty) return;
+      // setState(() {
+        // _branchAddress = address;
+        // _branchAddressStoreId = storeId;
+      // });
+    // });
+  // }
 
   String? get _effectiveCouponCode {
     if (widget.couponCode != null && widget.couponCode!.trim().isNotEmpty) {
@@ -177,14 +171,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  int? _getCurrentAddressId(SavedAddressesController controller) {
-    final addr = controller.selectedAddress ??
-        controller.addresses.where((a) => a.isDefault).firstOrNull ??
-        controller.addresses.firstOrNull;
-    if (addr?.id != null) {
-      return int.tryParse(addr!.id);
-    }
-    return null;
+  /// Re-prices the cart whenever the selected delivery address differs from
+  /// the one the cart was priced with.
+  void _ensureCartPricedFor(int? addressId, Cart? cart, bool selfPickup) {
+    if (selfPickup || addressId == null || cart == null) return;
+    if (cart.pricedAddressId == addressId && !cart.addressRequired) return;
+    if (_pricingRequestedFor == addressId) return;
+    _pricingRequestedFor = addressId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<CartCubit>().loadCart(addressId: addressId);
+    });
   }
 
   @override
@@ -196,14 +193,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         addressesController.loadAddressesIfNeeded();
       });
     }
-    final address = addressesController.selectedAddress ??
-        addressesController.addresses.where((a) => a.isDefault).firstOrNull ??
-        addressesController.addresses.firstOrNull;
-    final selectedSavedAddress = (address?.fullAddress?.isNotEmpty == true)
-        ? address!.fullAddress
-        : (address?.title(Localizations.localeOf(context)).isNotEmpty == true)
-        ? address!.title(Localizations.localeOf(context))
-        : null;
+    // Single source of truth for the delivery address: the controller's
+    // local selection. Display, cart pricing and the order all read it.
+    final address = addressesController.selectedAddress;
+    _displayedAddressId = address?.id;
+    final selectedAddressId = address == null ? null : int.tryParse(address.id);
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground(context),
@@ -263,6 +257,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       backgroundColor: AppColors.error,
                     ),
                   );
+                  // POST /orders runs the same address check as the cart
+                  // (Q2): re-price so the screen shows why and blocks paying.
+                  final issue = CartAddressIssue.fromFailure(
+                    ServerFailure(message),
+                  );
+                  if (issue != null) {
+                    _pricingRequestedFor = null;
+                    context.read<CartCubit>().loadCart(
+                      addressId: int.tryParse(_displayedAddressId ?? ''),
+                    );
+                  }
                 },
                 orElse: () {},
               );
@@ -277,14 +282,33 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 builder: (context, cartState) {
                   final cart = cartState.maybeWhen(
                     loaded: (c, _, _) => c,
+                    error: (c, _, _) => c,
                     orElse: () => null,
+                  );
+                  final isCartLoading = cartState.maybeWhen(
+                    loading: () => true,
+                    orElse: () => false,
                   );
                   final effectiveSelfPickup =
                       (cart?.isSelfPickup == true) || widget.isSelfPickup;
-                  final branchAddress = _resolveBranchAddress(
-                    cart: cart,
-                    l10n: l10n,
+                  _ensureCartPricedFor(
+                    selectedAddressId,
+                    cart,
+                    effectiveSelfPickup,
                   );
+
+                  // Delivery can only be ordered once the server priced it
+                  // for the address shown on screen.
+                  final deliveryReady =
+                      selectedAddressId != null &&
+                      cart != null &&
+                      !cart.addressRequired &&
+                      cart.deliveryFee != null &&
+                      cart.pricedAddressId == selectedAddressId;
+                  final canPlaceOrder =
+                      !isPlacingOrder &&
+                      !isCartLoading &&
+                      (effectiveSelfPickup || deliveryReady);
 
                   return Column(
                     children: [
@@ -315,16 +339,41 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               if (effectiveSelfPickup) ...[
                                 const _SelfPickupBanner(),
                                 const SizedBox(height: 16),
-                                _BranchAddressSection(address: branchAddress),
+                                _BranchAddressSection(
+                                  address: _cartBranchAddress(cart) ??
+                                      _branchAddress,
+                                ),
                                 const SizedBox(height: 16),
                               ] else ...[
                                 _CurrentAddressCard(
-                                  address:
-                                      _selectedAddress?.address ??
-                                      selectedSavedAddress ??
-                                      l10n.deliveryAddress,
+                                  address: address?.fullAddress
+                                              .trim()
+                                              .isNotEmpty ==
+                                          true
+                                      ? address!.fullAddress.trim()
+                                      : (address?.title(
+                                              Localizations.localeOf(context),
+                                            ) ??
+                                            l10n.deliveryAddress),
                                   onChange: _changeAddress,
                                 ),
+                                if (address == null ||
+                                    cart?.addressRequired == true) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    address == null
+                                        ? l10n.checkoutSelectAddressForDelivery
+                                        : _addressIssueMessage(
+                                            l10n,
+                                            cart?.addressIssue,
+                                          ),
+                                    style: AppTextStyles.caption(context)
+                                        .copyWith(
+                                          color: AppColors.error,
+                                          fontSize: 12,
+                                        ),
+                                  ),
+                                ],
                                 const SizedBox(height: 16),
                               ],
                               PaymentOptionsSection(
@@ -339,9 +388,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         label: l10n.checkoutConfirmOrder,
                         isLoading: isPlacingOrder,
                         isSelfPickup: effectiveSelfPickup,
-                        onTap: isPlacingOrder
-                            ? null
-                            : () => _submitOrder(addressesController),
+                        onTap: canPlaceOrder
+                            ? () => _submitOrder(addressesController)
+                            : null,
                       ),
                     ],
                   );
@@ -371,22 +420,33 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   void _submitOrder(SavedAddressesController addressesController) {
-    final cart = context.read<CartCubit>().state.maybeWhen(
-      loaded: (c, _, _) => c,
-      orElse: () => null,
-    );
+    final cart = _currentCart;
     final effectiveSelfPickup =
         (cart?.isSelfPickup == true) || widget.isSelfPickup;
 
     int? addressId;
     if (!effectiveSelfPickup) {
-      addressId = _getCurrentAddressId(addressesController);
+      final selected = addressesController.selectedAddress;
+      addressId = selected == null ? null : int.tryParse(selected.id);
       if (addressId == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(context.l10n.pleaseSelectDeliveryAddress),
             backgroundColor: AppColors.error,
           ),
+        );
+        return;
+      }
+      // Never order for an address other than the one on screen, or with a
+      // delivery fee priced for a different address.
+      if (selected!.id != _displayedAddressId ||
+          cart?.pricedAddressId != addressId ||
+          cart?.addressRequired == true) {
+        _pricingRequestedFor = null;
+        setState(() {});
+        context.read<CartCubit>().loadCart(addressId: addressId);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.checkoutAddressChangedReview)),
         );
         return;
       }
@@ -408,62 +468,20 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Future<void> _changeAddress() async {
-    final result = await context.push<Object?>(RouteNames.addressSelection);
+    await context.push<Object?>(RouteNames.addressSelection);
     if (!mounted) return;
-    if (result is MapPickerResult) {
-      setState(() => _selectedAddress = result);
-    }
+    // The selection screen updates the shared selection; re-price the cart
+    // for whatever is selected now.
     final addressesController = SavedAddressesScope.of(context);
     await addressesController.loadAddresses();
+    if (!mounted) return;
+    final selectedId = addressesController.selectedAddressId;
+    final addressId = selectedId == null ? null : int.tryParse(selectedId);
+    if (addressId != null) {
+      _pricingRequestedFor = addressId;
+      await context.read<CartCubit>().loadCart(addressId: addressId);
+    }
     if (mounted) setState(() {});
-  }
-
-  String? _resolveBranchAddress({
-    required Cart? cart,
-    required AppLocalizations l10n,
-  }) {
-    // 1. Direct from fetched store details API
-    if (_fetchedStoreAddress != null && _fetchedStoreAddress!.trim().isNotEmpty) {
-      return _fetchedStoreAddress!.trim();
-    }
-
-    // 2. Direct from widget.restaurantAddress
-    final widgetAddress = widget.restaurantAddress?.trim();
-    if (widgetAddress != null && widgetAddress.isNotEmpty) {
-      return widgetAddress;
-    }
-
-    // 3. Direct from cart.store?.address or cart.restaurantAddress
-    final cartStoreAddress = cart?.store?.address?.trim();
-    if (cartStoreAddress != null && cartStoreAddress.isNotEmpty) {
-      return cartStoreAddress;
-    }
-
-    final cartRestaurantAddress = cart?.restaurantAddress?.trim();
-    if (cartRestaurantAddress != null && cartRestaurantAddress.isNotEmpty) {
-      return cartRestaurantAddress;
-    }
-
-    // 4. Memory cache by storeId
-    final storeId = _resolveStoreId(cart);
-    final cached = StoreAddressCache.get(storeId);
-    if (cached != null && cached.isNotEmpty) {
-      return cached;
-    }
-
-    // 5. Fallback to StoreDetailCubit / RestaurantDetailCubit State
-    final storeAddress = StoreDetailCubit.lastLoadedStore?.address.trim();
-    if (storeAddress != null && storeAddress.isNotEmpty) {
-      return storeAddress;
-    }
-
-    final restaurantAddress =
-        RestaurantDetailCubit.lastLoadedRestaurant?.address.trim();
-    if (restaurantAddress != null && restaurantAddress.isNotEmpty) {
-      return restaurantAddress;
-    }
-
-    return null;
   }
 }
 
@@ -709,7 +727,8 @@ class _CheckoutBottomBarState extends State<_CheckoutBottomBar> {
         final isPickup =
             (cart?.isSelfPickup == true) || widget.isSelfPickup;
         final subtotal = cart?.subtotal ?? 0.0;
-        final deliveryFee = cart?.deliveryFee ?? 0.0;
+        // Null = not priced yet (no address / loading): shown as "—", never 0.
+        final deliveryFee = cart?.deliveryFee;
         final tax = cart?.tax ?? 0.0;
         final discount = cart?.discount ?? 0.0;
         final total = cart?.total ?? 0.0;
@@ -757,13 +776,15 @@ class _CheckoutBottomBarState extends State<_CheckoutBottomBar> {
                             l10n.orderValue,
                             l10n.priceWithCurrency(subtotal.toFormattedPrice()),
                           ),
-                          (!isPickup && deliveryFee > 0)
+                          !isPickup
                               ? _buildSummaryRow(
                                   context,
                                   l10n.delivery,
-                                  l10n.priceWithCurrency(
-                                    deliveryFee.toFormattedPrice(),
-                                  ),
+                                  deliveryFee == null
+                                      ? '—'
+                                      : l10n.priceWithCurrency(
+                                          deliveryFee.toFormattedPrice(),
+                                        ),
                                 )
                               : const SizedBox.shrink(),
                           _buildSummaryRow(

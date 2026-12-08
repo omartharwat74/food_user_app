@@ -73,7 +73,7 @@ class AddressRemoteDataSourceImpl implements AddressRemoteDataSource {
     try {
       final response = await _dio.post<dynamic>(
         ApiEndpoints.userAddressesCreate,
-        data: FormData.fromMap(request.toJson()),
+        data: FormData.fromMap(request.toFormFields()),
       );
       final raw = response.data;
       if (raw is! Map<String, dynamic> || !raw.containsKey('data')) {
@@ -120,10 +120,10 @@ class AddressRemoteDataSourceImpl implements AddressRemoteDataSource {
   @override
   Future<AddressDto> setDefaultAddress(String id) async {
     try {
-      // Just hit edit with id and type='primary'
+      // Only `is_default` is sent, so the address type stays unchanged.
       final response = await _dio.put<dynamic>(
         ApiEndpoints.userAddressesEdit,
-        data: {'id': id, 'type': 'primary'},
+        data: {'id': id, 'is_default': true},
       );
       final raw = response.data;
       if (raw is! Map<String, dynamic> || !raw.containsKey('data')) {

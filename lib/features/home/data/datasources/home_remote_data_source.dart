@@ -45,6 +45,13 @@ abstract class HomeRemoteDataSource {
 
   /// `GET /api/v1/spotlights`
   Future<List<SpotlightDto>> getSpotlights({int? sectionId});
+
+  /// `GET /api/v1/spotlights/stores?id=&per_page=&page=`
+  Future<StoreListResultModel> getSpotlightStores({
+    required int spotlightId,
+    int page = 1,
+    int perPage = 10,
+  });
 }
 
 class HomeRemoteDataSourceImpl implements HomeRemoteDataSource {
@@ -239,6 +246,32 @@ class HomeRemoteDataSourceImpl implements HomeRemoteDataSource {
           .whereType<Map<String, dynamic>>()
           .map(SpotlightDto.fromJson)
           .toList();
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+
+  @override
+  Future<StoreListResultModel> getSpotlightStores({
+    required int spotlightId,
+    int page = 1,
+    int perPage = 10,
+  }) async {
+    try {
+      final response = await _dio.get<dynamic>(
+        ApiEndpoints.spotlightStores,
+        queryParameters: {
+          'id': spotlightId,
+          'per_page': perPage,
+          'page': page,
+        },
+      );
+      final data = _extractData(response);
+      if (data is! Map<String, dynamic>) {
+        throw const ServerException('Invalid spotlight stores response');
+      }
+      // `{ spotlight, items, meta }`; items/meta match the store list shape.
+      return StoreListResultModel.fromJson(data);
     } on DioException catch (e) {
       throw DioErrorMapper.map(e);
     }

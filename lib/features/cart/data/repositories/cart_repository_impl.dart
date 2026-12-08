@@ -6,10 +6,10 @@ import 'package:food_user_app/core/network/dio_error_mapper.dart';
 import 'package:food_user_app/features/cart/data/datasources/cart_remote_data_source.dart';
 import 'package:food_user_app/features/cart/data/models/cart_coupon_response_dto.dart';
 import 'package:food_user_app/features/cart/data/models/cart_response_dto.dart';
-import 'package:food_user_app/features/cart/data/models/promo_preview_response_dto.dart';
+// LEGACY (C15): import 'package:food_user_app/features/cart/data/models/promo_preview_response_dto.dart';
 import 'package:food_user_app/features/cart/domain/entities/cart.dart';
 import 'package:food_user_app/features/cart/domain/entities/cart_extra_item.dart';
-import 'package:food_user_app/features/cart/domain/entities/promo.dart';
+// LEGACY (C15): import 'package:food_user_app/features/cart/domain/entities/promo.dart';
 import 'package:food_user_app/features/cart/domain/repositories/cart_repository.dart';
 
 class CartRepositoryImpl implements CartRepository {
@@ -18,10 +18,10 @@ class CartRepositoryImpl implements CartRepository {
   CartRepositoryImpl({required this.remoteDataSource});
 
   @override
-  Future<Either<Failure, Cart>> getCart() async {
+  Future<Either<Failure, Cart>> getCart({int? addressId}) async {
     try {
-      final dto = await remoteDataSource.getCart();
-      return Right(dto.toEntity());
+      final dto = await remoteDataSource.getCart(addressId: addressId);
+      return Right(dto.toEntity().copyWith(pricedAddressId: addressId));
     } catch (e) {
       return Left(_mapExceptionToFailure(e));
     }
@@ -86,26 +86,10 @@ class CartRepositoryImpl implements CartRepository {
   }
 
   @override
-  Future<Either<Failure, Unit>> clearCart() async {
+  Future<Either<Failure, Cart>> clearCart() async {
     try {
-      await remoteDataSource.clearCart();
-      return const Right(unit);
-    } catch (e) {
-      return Left(_mapExceptionToFailure(e));
-    }
-  }
-
-  @override
-  Future<Either<Failure, Promo>> applyPromo({
-    required String code,
-    required double subtotal,
-  }) async {
-    try {
-      final dto = await remoteDataSource.applyPromo(
-        code: code,
-        subtotal: subtotal,
-      );
-      return Right(dto.toEntity(code));
+      final dto = await remoteDataSource.clearCart();
+      return Right(dto.toEntity());
     } catch (e) {
       return Left(_mapExceptionToFailure(e));
     }
@@ -146,3 +130,22 @@ class CartRepositoryImpl implements CartRepository {
     return UnknownFailure(error.toString());
   }
 }
+
+// ── LEGACY (C15): unused members removed from `class CartRepositoryImpl implements CartRepository` ──
+// Original code from HEAD, commented out. Uncomment inside the class to restore.
+//   @override
+//   Future<Either<Failure, Promo>> applyPromo({
+//     required String code,
+//     required double subtotal,
+//   }) async {
+//     try {
+//       final dto = await remoteDataSource.applyPromo(
+//         code: code,
+//         subtotal: subtotal,
+//       );
+//       return Right(dto.toEntity(code));
+//     } catch (e) {
+//       return Left(_mapExceptionToFailure(e));
+//     }
+//   }
+//

@@ -1,7 +1,9 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:food_user_app/core/di/injection_container.dart';
 import 'package:food_user_app/core/services/snackbar_service.dart';
+// LEGACY (OOZ): import 'package:food_user_app/core/errors/failures.dart'; (only the commented _isAddressRequired used it)
 import 'package:food_user_app/core/usecases/usecase.dart';
+import 'package:food_user_app/features/profile/presentation/controllers/saved_addresses_controller.dart';
 import 'package:food_user_app/features/cart/domain/entities/cart.dart';
 import 'package:food_user_app/features/cart/domain/entities/cart_item.dart';
 import 'package:food_user_app/features/cart/domain/usecases/add_to_cart_usecase.dart';
@@ -22,6 +24,11 @@ class CartCubit extends Cubit<CartState> {
   final ApplyPromoUseCase applyPromoUseCase;
   final SnackbarService _snackbarService;
 
+  /// The delivery address currently chosen by the user (local selection, see
+  /// [SavedAddressesController.selectedAddressId]). Sent with every
+  /// `GET /cart` so delivery is priced for the address the order will use.
+  final int? Function() _selectedAddressId;
+
   CartCubit({
     required this.getCartUseCase,
     required this.addToCartUseCase,
@@ -30,20 +37,82 @@ class CartCubit extends Cubit<CartState> {
     required this.clearCartUseCase,
     required this.applyPromoUseCase,
     SnackbarService? snackbarService,
+    int? Function()? selectedAddressId,
   })  : _snackbarService = snackbarService ?? sl<SnackbarService>(),
+        _selectedAddressId = selectedAddressId ?? _defaultSelectedAddressId,
         super(const CartState.initial());
 
-  Future<void> loadCart() async {
-    emit(const CartState.loading());
-    final result = await getCartUseCase(NoParams());
+  static int? _defaultSelectedAddressId() {
+    if (!sl.isRegistered<SavedAddressesController>()) return null;
+    final id = sl<SavedAddressesController>().selectedAddressId;
+    return id == null ? null : int.tryParse(id);
+  }
+
+  /// Loads the cart priced for [addressId] (defaults to the selected
+  /// address). On failure the current items are kept: a pricing error must
+  /// never make a full cart look empty.
+  Future<void> loadCart({int? addressId}) async {
+    final previousCart = state.maybeWhen(
+      loaded: (cart, _, _) => cart,
+      error: (cart, _, _) => cart,
+      orElse: () => null,
+    );
+    final previousPromo = state.maybeWhen(
+      loaded: (_, promo, _) => promo,
+      error: (_, promo, _) => promo,
+      orElse: () => null,
+    );
+    if (previousCart == null || previousCart.items.isEmpty) {
+      emit(const CartState.loading());
+    }
+
+    final effectiveAddressId = addressId ?? _selectedAddressId();
+    final result = await getCartUseCase(
+      GetCartParams(addressId: effectiveAddressId),
+    );
     if (isClosed) return;
     result.fold(
-      (failure) => emit(
-        CartState.error(cart: const Cart.empty(), message: failure.message),
-      ),
+      (failure) {
+        final keptCart = previousCart ?? const Cart.empty();
+        final issue = CartAddressIssue.fromFailure(
+          failure,
+          sentAddressId: effectiveAddressId,
+        );
+        if (issue != null) {
+          emit(
+            CartState.loaded(
+              cart: keptCart.copyWith(
+                addressRequired: true,
+                addressIssue: issue,
+                // Priced for this address = "checked" for it, even if refused.
+                pricedAddressId: effectiveAddressId,
+                clearDeliveryFee: true,
+              ),
+              appliedPromo: previousPromo,
+            ),
+          );
+          return;
+        }
+        emit(
+          CartState.error(
+            cart: keptCart,
+            appliedPromo: previousPromo,
+            message: failure.message,
+          ),
+        );
+      },
       (cart) => emit(CartState.loaded(cart: cart)),
     );
   }
+  // LEGACY (OOZ): replaced by CartAddressIssue.fromFailure, which also covers
+  // outside-delivery-area / missing coordinates / address not found (Q2).
+  // /// 422 `cart_address_required`: delivery cart with no address to price.
+  // static bool _isAddressRequired(Failure failure, int? sentAddressId) {
+  //   if (failure is! ValidationFailure) return false;
+  //   final haystack =
+  //       '${failure.message} ${failure.errors ?? const {}}'.toLowerCase();
+  //   return haystack.contains('cart_address_required') || sentAddressId == null;
+  // }
 
   Future<void> addItem({
     required String productId,
@@ -256,6 +325,8 @@ class CartCubit extends Cubit<CartState> {
     await updateItemQuantity(itemId, 0, productId: productId);
   }
 
+  /// `DELETE /cart`. The local cart is only replaced once the server
+  /// confirms, using the empty cart it returns; on failure the items stay.
   Future<void> clearCart() async {
     final currentCart = state.maybeWhen(
       loaded: (cart, promo, _) => cart,
@@ -268,7 +339,23 @@ class CartCubit extends Cubit<CartState> {
       orElse: () => null,
     );
 
-    emit(const CartState.loading());
+    // Nothing to clear, or a request is already running: never send twice.
+    if (currentCart.items.isEmpty) return;
+    final isBusy = state.maybeWhen(
+      loaded: (_, _, updatingId) => updatingId != null,
+      orElse: () => false,
+    );
+    if (isBusy) return;
+
+    // Soft loading: keep the items on screen while the request runs. `-1` is
+    // the "no single product" marker already used for cart-wide operations.
+    emit(
+      CartState.loaded(
+        cart: currentCart,
+        appliedPromo: currentPromo,
+        updatingProductId: -1,
+      ),
+    );
 
     final result = await clearCartUseCase(NoParams());
     if (isClosed) return;
@@ -280,8 +367,8 @@ class CartCubit extends Cubit<CartState> {
           message: failure.message,
         ),
       ),
-      (_) =>
-          emit(const CartState.loaded(cart: Cart.empty(), appliedPromo: null)),
+      (serverCart) =>
+          emit(CartState.loaded(cart: serverCart, appliedPromo: null)),
     );
   }
 
@@ -368,12 +455,15 @@ class CartCubit extends Cubit<CartState> {
     state.maybeWhen(
       loaded: (cart, promo, updatingId) {
         final newDeliveryFee = selfPickup ? 0.0 : cart.deliveryFee;
-        final newTotal =
-            cart.subtotal + newDeliveryFee + cart.tax - cart.discount;
+        // Unknown delivery fee: keep the server total rather than assume 0.
+        final newTotal = newDeliveryFee == null
+            ? cart.total
+            : cart.subtotal + newDeliveryFee + cart.tax - cart.discount;
         emit(
           CartState.loaded(
             cart: cart.copyWith(
               deliveryFee: newDeliveryFee,
+              clearDeliveryFee: newDeliveryFee == null,
               total: newTotal > 0 ? newTotal : 0.0,
               isSelfPickup: selfPickup,
             ),

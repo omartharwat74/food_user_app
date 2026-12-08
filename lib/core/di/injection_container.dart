@@ -8,7 +8,6 @@ import 'package:food_user_app/features/home/domain/repositories/home_repository.
 import 'package:food_user_app/features/home/domain/usecases/get_general_settings_usecase.dart';
 import 'package:food_user_app/features/home/domain/usecases/home_usecases.dart';
 import 'package:food_user_app/features/home/presentation/cubit/home_cubits.dart';
-import 'package:food_user_app/features/home/domain/usecases/get_nearby_restaurants_usecase.dart';
 import 'package:food_user_app/features/profile/domain/usecases/get_favourites_usecase.dart';
 import 'package:food_user_app/features/profile/domain/usecases/toggle_favourite_usecase.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -26,17 +25,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:food_user_app/features/market/data/datasources/market_remote_data_source.dart';
 import 'package:food_user_app/features/market/data/repositories/market_repository_impl.dart';
 import 'package:food_user_app/features/market/domain/repositories/market_repository.dart';
-import 'package:food_user_app/features/market/domain/usecases/get_markets_usecase.dart';
 import 'package:food_user_app/features/market/domain/usecases/get_market_detail_usecase.dart';
 import 'package:food_user_app/features/market/domain/usecases/get_market_categories_usecase.dart';
-import 'package:food_user_app/features/market/domain/usecases/get_market_sub_categories_usecase.dart';
-import 'package:food_user_app/features/market/domain/usecases/get_market_products_usecase.dart';
-import 'package:food_user_app/features/market/domain/usecases/get_market_offers_usecase.dart';
 import 'package:food_user_app/features/market/domain/usecases/get_favorite_markets_usecase.dart';
 import 'package:food_user_app/features/market/domain/usecases/toggle_favorite_market_usecase.dart';
-import 'package:food_user_app/features/market/presentation/cubit/markets_list_cubit.dart';
 import 'package:food_user_app/features/market/presentation/cubit/market_details_cubit.dart';
-import 'package:food_user_app/features/market/presentation/cubit/market_catalog_cubit.dart';
 import 'package:food_user_app/features/market/presentation/cubit/market_favorite_cubit.dart';
 
 import 'package:food_user_app/core/network/dio_client.dart';
@@ -48,6 +41,9 @@ import 'package:food_user_app/core/network/interceptors/language_interceptor.dar
 import 'package:food_user_app/core/network/network_info.dart';
 import 'package:food_user_app/core/storage/token_storage.dart';
 import 'package:food_user_app/core/services/push_notification_service.dart';
+import 'package:food_user_app/features/notifications/data/notifications_repository.dart';
+import 'package:food_user_app/features/cities/data/cities_repository.dart';
+import 'package:food_user_app/features/cities/data/coverage_repository.dart';
 import 'package:food_user_app/core/services/snackbar_service.dart';
 import 'package:food_user_app/features/location/data/services/location_service_impl.dart';
 import 'package:food_user_app/features/location/domain/services/location_service.dart';
@@ -84,14 +80,10 @@ import 'package:food_user_app/features/search/presentation/cubit/search_cubit.da
 import 'package:food_user_app/features/restaurant/data/datasources/restaurant_remote_data_source.dart';
 import 'package:food_user_app/features/restaurant/data/repositories/restaurant_repository_impl.dart';
 import 'package:food_user_app/features/restaurant/domain/repositories/restaurant_repository.dart';
-import 'package:food_user_app/features/restaurant/domain/usecases/get_restaurants_by_category_usecase.dart';
-import 'package:food_user_app/features/restaurant/domain/usecases/get_restaurant_detail_usecase.dart';
-import 'package:food_user_app/features/restaurant/presentation/cubit/restaurant_list_cubit.dart';
 import 'package:food_user_app/features/restaurant/presentation/cubit/restaurant_detail_cubit.dart';
 import 'package:food_user_app/features/restaurant/data/datasources/menu_remote_data_source.dart';
 import 'package:food_user_app/features/restaurant/data/repositories/menu_repository_impl.dart';
 import 'package:food_user_app/features/restaurant/domain/repositories/menu_repository.dart';
-import 'package:food_user_app/features/restaurant/presentation/cubit/menu_cubit.dart';
 import 'package:food_user_app/features/restaurant/presentation/cubit/product_detail_cubit.dart';
 import 'package:food_user_app/features/restaurant/presentation/cubit/favorite_cubit.dart';
 import 'package:food_user_app/features/store/data/datasources/store_remote_data_source.dart';
@@ -105,7 +97,6 @@ import 'package:food_user_app/features/wallet/domain/usecases/get_wallet_usecase
 import 'package:food_user_app/features/wallet/presentation/cubit/wallet_cubit.dart';
 import 'package:food_user_app/features/store/presentation/cubit/store_search/store_search_cubit.dart';
 
-import 'package:food_user_app/features/store/presentation/cubit/store_detail_cubit.dart';
 import 'package:food_user_app/features/search/presentation/cubit/unified_results_cubit.dart';
 import 'package:food_user_app/features/cart/data/datasources/cart_remote_data_source.dart';
 import 'package:food_user_app/features/cart/data/repositories/cart_repository_impl.dart';
@@ -119,20 +110,11 @@ import 'package:food_user_app/features/cart/domain/usecases/remove_from_cart_use
 import 'package:food_user_app/features/cart/domain/usecases/update_cart_item_usecase.dart';
 import 'package:food_user_app/features/cart/presentation/cubit/cart_extras_cubit.dart';
 import 'package:food_user_app/features/checkout/domain/usecases/apply_promo_usecase.dart';
-import 'package:food_user_app/features/support/data/datasources/support_remote_data_source.dart';
-import 'package:food_user_app/features/support/data/repositories/support_repository_impl.dart';
-import 'package:food_user_app/features/support/domain/repositories/support_repository.dart';
-import 'package:food_user_app/features/support/domain/usecases/create_ticket_usecase.dart';
-import 'package:food_user_app/features/support/domain/usecases/get_messages_usecase.dart';
-import 'package:food_user_app/features/support/domain/usecases/send_message_usecase.dart';
-import 'package:food_user_app/features/support/presentation/cubit/chat_cubit.dart';
 import 'package:food_user_app/features/support/presentation/cubit/support_cubit.dart';
-import 'package:food_user_app/features/support/presentation/cubit/support_ticket_cubit.dart';
 
 import 'package:food_user_app/features/payment/data/datasources/payment_remote_data_source.dart';
 import 'package:food_user_app/features/payment/data/repositories/payment_repository_impl.dart';
 import 'package:food_user_app/features/payment/domain/repositories/payment_repository.dart';
-import 'package:food_user_app/features/payment/domain/usecases/checkout_usecase.dart';
 import 'package:food_user_app/features/payment/domain/usecases/delete_card_usecase.dart';
 import 'package:food_user_app/features/payment/domain/usecases/get_saved_cards_usecase.dart';
 import 'package:food_user_app/features/payment/domain/usecases/save_card_usecase.dart';
@@ -145,11 +127,35 @@ import 'package:food_user_app/features/order/domain/repositories/order_repositor
 import 'package:food_user_app/features/order/domain/usecases/cancel_order_usecase.dart';
 import 'package:food_user_app/features/order/domain/usecases/get_order_detail_usecase.dart';
 import 'package:food_user_app/features/order/domain/usecases/get_order_history_usecase.dart';
-import 'package:food_user_app/features/order/domain/usecases/get_order_tracking_usecase.dart';
 import 'package:food_user_app/features/order/domain/usecases/rate_order_usecase.dart';
 import 'package:food_user_app/features/order/presentation/cubit/order_detail_cubit.dart';
 import 'package:food_user_app/features/order/presentation/cubit/order_history_cubit.dart';
-import 'package:food_user_app/features/order/presentation/cubit/order_tracking_cubit.dart';
+
+// LEGACY (L9/B5c): imports for the commented-out tracking registrations.
+// import 'package:food_user_app/features/order/domain/usecases/get_order_tracking_usecase.dart';
+// import 'package:food_user_app/features/order/presentation/cubit/order_tracking_cubit.dart';
+// LEGACY (C15): imports for the commented-out registrations below.
+// import 'package:food_user_app/features/home/domain/usecases/get_nearby_restaurants_usecase.dart';
+// import 'package:food_user_app/features/market/domain/usecases/get_market_offers_usecase.dart';
+// import 'package:food_user_app/features/market/domain/usecases/get_market_products_usecase.dart';
+// import 'package:food_user_app/features/market/domain/usecases/get_market_sub_categories_usecase.dart';
+// import 'package:food_user_app/features/market/domain/usecases/get_markets_usecase.dart';
+// import 'package:food_user_app/features/market/presentation/cubit/market_catalog_cubit.dart';
+// import 'package:food_user_app/features/market/presentation/cubit/markets_list_cubit.dart';
+// import 'package:food_user_app/features/payment/domain/usecases/checkout_usecase.dart';
+// import 'package:food_user_app/features/restaurant/domain/usecases/get_restaurant_detail_usecase.dart';
+// import 'package:food_user_app/features/restaurant/domain/usecases/get_restaurants_by_category_usecase.dart';
+// import 'package:food_user_app/features/restaurant/presentation/cubit/menu_cubit.dart';
+// import 'package:food_user_app/features/restaurant/presentation/cubit/restaurant_list_cubit.dart';
+// import 'package:food_user_app/features/store/presentation/cubit/store_detail_cubit.dart';
+// import 'package:food_user_app/features/support/data/datasources/support_remote_data_source.dart';
+// import 'package:food_user_app/features/support/data/repositories/support_repository_impl.dart';
+// import 'package:food_user_app/features/support/domain/repositories/support_repository.dart';
+// import 'package:food_user_app/features/support/domain/usecases/create_ticket_usecase.dart';
+// import 'package:food_user_app/features/support/domain/usecases/get_messages_usecase.dart';
+// import 'package:food_user_app/features/support/domain/usecases/send_message_usecase.dart';
+// import 'package:food_user_app/features/support/presentation/cubit/chat_cubit.dart';
+// import 'package:food_user_app/features/support/presentation/cubit/support_ticket_cubit.dart';
 
 final sl = GetIt.instance;
 
@@ -341,6 +347,20 @@ Future<void> init({SharedPreferences? prefs}) async {
     ),
   );
 
+  // ── Notifications inbox (C10) ──────────────────────────────────────────────
+  sl.registerLazySingleton<NotificationsRepository>(
+    () => NotificationsRepository(sl<DioClient>().dio),
+  );
+
+  // ── Active cities (Q8 / C18) ───────────────────────────────────────────────
+  sl.registerLazySingleton<CitiesRepository>(
+    () => CitiesRepository(sl<DioClient>().dio),
+  );
+  // ── Delivery coverage of a map point (COV / Q1) ────────────────────────────
+  sl.registerLazySingleton<CoverageRepository>(
+    () => CoverageRepository(sl<DioClient>().dio),
+  );
+
   // ── Categories & Home ──────────────────────────────────────────────────────
   sl.registerLazySingleton<HomeRemoteDataSource>(
     () => HomeRemoteDataSourceImpl(dio: sl<DioClient>().dio),
@@ -358,6 +378,9 @@ Future<void> init({SharedPreferences? prefs}) async {
   sl.registerLazySingleton(() => GetStoresUseCase(sl<HomeRepository>()));
   sl.registerLazySingleton(() => GetMajorStoresUseCase(sl<HomeRepository>()));
   sl.registerLazySingleton(() => GetSpotlightsUseCase(sl<HomeRepository>()));
+  sl.registerLazySingleton(
+    () => GetSpotlightStoresUseCase(sl<HomeRepository>()),
+  );
 
   // Cubits
   sl.registerFactory<SettingsCubit>(
@@ -390,21 +413,22 @@ Future<void> init({SharedPreferences? prefs}) async {
       remoteDataSource: sl<RestaurantRemoteDataSource>(),
     ),
   );
-  sl.registerLazySingleton(
-    () =>
-        GetRestaurantsByCategoryUseCase(repository: sl<RestaurantRepository>()),
-  );
-  sl.registerLazySingleton(
-    () => GetRestaurantDetailUseCase(repository: sl<RestaurantRepository>()),
-  );
-  sl.registerLazySingleton(
-    () => GetNearbyRestaurantsUseCase(sl<RestaurantRepository>()),
-  );
-  sl.registerFactory<RestaurantListCubit>(
-    () => RestaurantListCubit(
-      getNearbyRestaurantsUseCase: sl<GetNearbyRestaurantsUseCase>(),
-    ),
-  );
+  // LEGACY (C15): unused — kept commented for reference.
+  // sl.registerLazySingleton(
+  //   () =>
+  //       GetRestaurantsByCategoryUseCase(repository: sl<RestaurantRepository>()),
+  // );
+  // sl.registerLazySingleton(
+  //   () => GetRestaurantDetailUseCase(repository: sl<RestaurantRepository>()),
+  // );
+  // sl.registerLazySingleton(
+  //   () => GetNearbyRestaurantsUseCase(sl<RestaurantRepository>()),
+  // );
+  // sl.registerFactory<RestaurantListCubit>(
+  //   () => RestaurantListCubit(
+  //     getNearbyRestaurantsUseCase: sl<GetNearbyRestaurantsUseCase>(),
+  //   ),
+  // );
   sl.registerFactory<RestaurantDetailCubit>(
     () => RestaurantDetailCubit(
       restaurantRepository: sl<RestaurantRepository>(),
@@ -418,9 +442,10 @@ Future<void> init({SharedPreferences? prefs}) async {
   sl.registerLazySingleton<MenuRepository>(
     () => MenuRepositoryImpl(remoteDataSource: sl<MenuRemoteDataSource>()),
   );
-  sl.registerFactory<MenuCubit>(
-    () => MenuCubit(menuRepository: sl<MenuRepository>()),
-  );
+  // LEGACY (C15): unused — kept commented for reference.
+  // sl.registerFactory<MenuCubit>(
+  //   () => MenuCubit(menuRepository: sl<MenuRepository>()),
+  // );
   sl.registerFactory<ProductDetailCubit>(
     () => ProductDetailCubit(menuRepository: sl<MenuRepository>()),
   );
@@ -435,12 +460,13 @@ Future<void> init({SharedPreferences? prefs}) async {
     () => FavoriteCubit(restaurantRepository: sl<RestaurantRepository>()),
   );
 
-  sl.registerFactory<StoreDetailCubit>(
-    () => StoreDetailCubit(
-      restaurantRepository: sl<RestaurantRepository>(),
-      menuRepository: sl<MenuRepository>(),
-    ),
-  );
+  // LEGACY (C15): unused — kept commented for reference.
+  // sl.registerFactory<StoreDetailCubit>(
+  //   () => StoreDetailCubit(
+  //     restaurantRepository: sl<RestaurantRepository>(),
+  //     menuRepository: sl<MenuRepository>(),
+  //   ),
+  // );
 
   sl.registerLazySingleton<StoreRemoteDataSource>(
     () => StoreRemoteDataSourceImpl(dio: sl<DioClient>().dio),
@@ -520,7 +546,8 @@ Future<void> init({SharedPreferences? prefs}) async {
   sl.registerLazySingleton(() => GetSavedCardsUseCase(sl<PaymentRepository>()));
   sl.registerLazySingleton(() => SaveCardUseCase(sl<PaymentRepository>()));
   sl.registerLazySingleton(() => DeleteCardUseCase(sl<PaymentRepository>()));
-  sl.registerLazySingleton(() => CheckoutUseCase(sl<PaymentRepository>()));
+  // LEGACY (C15): `/payments/checkout` unused (orders go via PlaceOrderUseCase).
+  // sl.registerLazySingleton(() => CheckoutUseCase(sl<PaymentRepository>()));
 
   sl.registerFactory<PaymentMethodCubit>(
     () => PaymentMethodCubit(
@@ -555,22 +582,24 @@ void importMarketDependencies() {
   );
 
   // Use Cases
-  sl.registerLazySingleton(() => GetMarketsUseCase(sl<MarketRepository>()));
+  // LEGACY (C15): unused — kept commented for reference.
+  // sl.registerLazySingleton(() => GetMarketsUseCase(sl<MarketRepository>()));
   sl.registerLazySingleton(
     () => GetMarketDetailUseCase(sl<MarketRepository>()),
   );
   sl.registerLazySingleton(
     () => GetMarketCategoriesUseCase(sl<MarketRepository>()),
   );
-  sl.registerLazySingleton(
-    () => GetMarketSubCategoriesUseCase(sl<MarketRepository>()),
-  );
-  sl.registerLazySingleton(
-    () => GetMarketProductsUseCase(sl<MarketRepository>()),
-  );
-  sl.registerLazySingleton(
-    () => GetMarketOffersUseCase(sl<MarketRepository>()),
-  );
+  // LEGACY (C15): unused — kept commented for reference.
+  // sl.registerLazySingleton(
+  //   () => GetMarketSubCategoriesUseCase(sl<MarketRepository>()),
+  // );
+  // sl.registerLazySingleton(
+  //   () => GetMarketProductsUseCase(sl<MarketRepository>()),
+  // );
+  // sl.registerLazySingleton(
+  //   () => GetMarketOffersUseCase(sl<MarketRepository>()),
+  // );
   sl.registerLazySingleton(
     () => GetFavoriteMarketsUseCase(sl<MarketRepository>()),
   );
@@ -579,20 +608,23 @@ void importMarketDependencies() {
   );
 
   // Cubits
-  sl.registerFactory(() => MarketsListCubit(getMarketsUseCase: sl()));
+  // LEGACY (C15): unused — kept commented for reference.
+  // sl.registerFactory(() => MarketsListCubit(getMarketsUseCase: sl()));
   sl.registerFactory(
     () => MarketDetailsCubit(
       getMarketDetailUseCase: sl(),
       getMarketCategoriesUseCase: sl(),
-      getMarketOffersUseCase: sl(),
+      // LEGACY (C15): offers endpoint is dead (always []).
+      // getMarketOffersUseCase: sl(),
     ),
   );
-  sl.registerFactory(
-    () => MarketCatalogCubit(
-      getSubCategoriesUseCase: sl(),
-      getProductsUseCase: sl(),
-    ),
-  );
+  // LEGACY (C15): unused — kept commented for reference.
+  // sl.registerFactory(
+  //   () => MarketCatalogCubit(
+  //     getSubCategoriesUseCase: sl(),
+  //     getProductsUseCase: sl(),
+  //   ),
+  // );
   sl.registerFactory(
     () => MarketFavoriteCubit(
       getFavoriteMarketsUseCase: sl(),
@@ -602,27 +634,29 @@ void importMarketDependencies() {
 }
 
 void importSupportDependencies() {
-  // Data Sources
-  sl.registerLazySingleton<SupportRemoteDataSource>(
-    () => SupportRemoteDataSourceImpl(dio: sl<DioClient>().dio),
-  );
+  // LEGACY (C15): `/support/tickets` chain — no screen uses it. Kept commented.
+  // // Data Sources
+  // sl.registerLazySingleton<SupportRemoteDataSource>(
+  //   () => SupportRemoteDataSourceImpl(dio: sl<DioClient>().dio),
+  // );
+  //
+  // // Repositories
+  // sl.registerLazySingleton<SupportRepository>(
+  //   () => SupportRepositoryImpl(sl()),
+  // );
+  //
+  // // Use Cases
+  // sl.registerLazySingleton(() => CreateTicketUseCase(sl()));
+  // sl.registerLazySingleton(() => GetMessagesUseCase(sl()));
+  // sl.registerLazySingleton(() => SendMessageUseCase(sl()));
+  //
+  // // Cubits
+  // sl.registerFactory(() => SupportTicketCubit(sl()));
+  // sl.registerFactory(
+  //   () => ChatCubit(sl<GetMessagesUseCase>(), sl<SendMessageUseCase>()),
+  // );
 
-  // Repositories
-  sl.registerLazySingleton<SupportRepository>(
-    () => SupportRepositoryImpl(sl()),
-  );
-
-  // Use Cases
-  sl.registerLazySingleton(() => CreateTicketUseCase(sl()));
-  sl.registerLazySingleton(() => GetMessagesUseCase(sl()));
-  sl.registerLazySingleton(() => SendMessageUseCase(sl()));
-
-  // Cubits
-  sl.registerFactory(() => SupportTicketCubit(sl()));
-  sl.registerFactory(
-    () => ChatCubit(sl<GetMessagesUseCase>(), sl<SendMessageUseCase>()),
-  );
-  // New SupportCubit — Firebase + REST integration
+  // Support chat — Firebase + REST (`/api/v1/support`).
   sl.registerFactory(() => SupportCubit(dio: sl<DioClient>().dio));
 }
 
@@ -638,9 +672,10 @@ void importOrderDependencies() {
   );
   sl.registerLazySingleton(() => GetOrderDetailUseCase(sl<OrderRepository>()));
   sl.registerLazySingleton(() => GetOrderHistoryUseCase(sl<OrderRepository>()));
-  sl.registerLazySingleton(
-    () => GetOrderTrackingUseCase(sl<OrderRepository>()),
-  );
+  // LEGACY (L9/B5c): tracking screen removed — kept for reference.
+  // sl.registerLazySingleton(
+  //   () => GetOrderTrackingUseCase(sl<OrderRepository>()),
+  // );
   sl.registerLazySingleton(
     () => CancelOrderUseCase(sl<OrderRepository>()),
   );
@@ -658,11 +693,12 @@ void importOrderDependencies() {
       rateOrderUseCase: sl<RateOrderUseCase>(),
     ),
   );
-  sl.registerFactory<OrderTrackingCubit>(
-    () => OrderTrackingCubit(
-      getOrderTrackingUseCase: sl<GetOrderTrackingUseCase>(),
-    ),
-  );
+  // LEGACY (L9/B5c): tracking screen removed — kept for reference.
+  // sl.registerFactory<OrderTrackingCubit>(
+  //   () => OrderTrackingCubit(
+  //     getOrderTrackingUseCase: sl<GetOrderTrackingUseCase>(),
+  //   ),
+  // );
 }
 
 void importWalletDependencies() {

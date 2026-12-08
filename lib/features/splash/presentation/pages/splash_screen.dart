@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:food_user_app/core/constants/app_assets.dart';
 import 'package:food_user_app/core/router/route_names.dart';
+import 'package:food_user_app/core/services/push_notification_service.dart';
 import 'package:food_user_app/core/theme/app_colors.dart';
 import 'package:food_user_app/core/widgets/app_media.dart';
 import 'package:food_user_app/features/auth/presentation/bloc/auth_bloc.dart';
@@ -56,6 +57,7 @@ class _SplashScreenState extends State<SplashScreen> {
         if (addressController.hasCachedAddresses) {
           _navigated = true;
           context.go(RouteNames.home);
+          PushNotificationService().markAppReady();
         } else {
           setState(() => _showErrorRetry = true);
         }
@@ -67,6 +69,8 @@ class _SplashScreenState extends State<SplashScreen> {
         context.go('${RouteNames.addressBookAddMap}?isOnboarding=true');
       } else {
         context.go(RouteNames.home);
+        // Open an order whose notification launched the app (N3).
+        PushNotificationService().markAppReady();
       }
     } else if (state is Unauthenticated) {
       _navigated = true;

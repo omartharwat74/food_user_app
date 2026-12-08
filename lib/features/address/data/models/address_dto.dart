@@ -11,6 +11,9 @@ class AddressDto {
   final double? lng;
   final String? type;
 
+  /// Backend `is_default`: the single default delivery address of the user.
+  final bool isDefault;
+
   const AddressDto({
     required this.id,
     this.name,
@@ -21,7 +24,28 @@ class AddressDto {
     this.lat,
     this.lng,
     this.type,
+    this.isDefault = false,
   });
+
+  /// Accepts `true` / `1` / `"1"` / `"true"`.
+  static bool _parseBool(dynamic v) {
+    if (v is bool) return v;
+    if (v is num) return v == 1;
+    if (v is String) {
+      final t = v.trim().toLowerCase();
+      return t == '1' || t == 'true';
+    }
+    return false;
+  }
+
+  /// Address type is `home` | `work` | `other`. Legacy `primary` is `home`.
+  static String? _normalizeType(String? raw) {
+    final t = raw?.trim().toLowerCase();
+    if (t == null || t.isEmpty) return null;
+    if (t == 'primary' || t == 'home') return 'home';
+    if (t == 'work') return 'work';
+    return 'other';
+  }
 
   factory AddressDto.fromJson(Map<String, dynamic> json) {
     double? parseDouble(dynamic v) {
@@ -40,28 +64,26 @@ class AddressDto {
       apartment: json['apartment']?.toString(),
       lat: parseDouble(json['lat']),
       lng: parseDouble(json['long']) ?? parseDouble(json['lng']),
-      type: json['type'] as String?,
+      type: _normalizeType(json['type']?.toString()),
+      isDefault: _parseBool(json['is_default']),
     );
   }
 
   Address toEntity() {
-    final t = type?.toLowerCase();
     return Address(
       id: id,
       label: name ?? '',
       fullAddress:
           fullAddress ??
           '${buildingNumber ?? ''} ${floor ?? ''} ${apartment ?? ''}'.trim(),
-      lat: lat ?? 0.0,
-      lng: lng ?? 0.0,
-      city: '',
-      neighborhood: '',
+      lat: lat,
+      lng: lng,
       streetNumber: '',
       buildingNumber: buildingNumber ?? '',
       floor: floor ?? '',
       apartment: apartment ?? '',
       addressType: type?.toUpperCase() ?? 'OTHER',
-      isDefault: t == 'primary' || t == 'default',
+      isDefault: isDefault,
     );
   }
 }

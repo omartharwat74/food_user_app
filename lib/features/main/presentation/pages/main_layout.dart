@@ -16,6 +16,7 @@ import 'package:food_user_app/features/order/presentation/pages/order_history_sc
 import 'package:food_user_app/l10n/app_localizations.dart';
 import 'package:food_user_app/core/localization/app_locale_scope.dart';
 import 'package:food_user_app/features/cart/presentation/cubit/cart_cubit.dart';
+import 'package:food_user_app/features/cart/presentation/cubit/cart_state.dart';
 import 'package:food_user_app/features/home/presentation/cubit/home_cubits.dart';
 import 'package:food_user_app/features/home/presentation/cubit/banner_cubit.dart';
 import 'package:food_user_app/features/profile/presentation/bloc/profile_bloc.dart';
@@ -136,7 +137,7 @@ class MainLayoutState extends State<MainLayout> {
       ),
       const _MainTab(
         labelKey: _MainTabLabel.account,
-        iconAsset: AppAssets.mainAccount,
+        iconAsset: AppAssets.mainProfile,
         child: AccountTabPage(),
       ),
     ];
@@ -189,6 +190,7 @@ class _BottomTabBar extends StatelessWidget {
               label: _localizedTabLabel(l10n, tab.labelKey),
               iconAsset: tab.iconAsset,
               selected: selected,
+              showCartBadge: tab.labelKey == _MainTabLabel.cart,
               onPressed: () => onSelected(index),
             ),
           );
@@ -212,12 +214,14 @@ class _BottomTabButton extends StatelessWidget {
     required this.label,
     required this.iconAsset,
     required this.selected,
+    required this.showCartBadge,
     required this.onPressed,
   });
 
   final String label;
   final String iconAsset;
   final bool selected;
+  final bool showCartBadge;
   final VoidCallback onPressed;
 
   @override
@@ -234,12 +238,14 @@ class _BottomTabButton extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SvgPicture.asset(
-                iconAsset,
-                width: 24,
-                height: 24,
-                colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-              ),
+              showCartBadge
+                  ? _CartTabIcon(iconAsset: iconAsset, color: color)
+                  : SvgPicture.asset(
+                      iconAsset,
+                      width: 24,
+                      height: 24,
+                      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+                    ),
               const SizedBox(height: 4),
               Text(
                 label,
@@ -256,6 +262,80 @@ class _BottomTabButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CartTabIcon extends StatelessWidget {
+  const _CartTabIcon({required this.iconAsset, required this.color});
+
+  final String iconAsset;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<CartCubit, CartState>(
+      builder: (context, state) {
+        final cart = state.maybeWhen(
+          loaded: (cart, _, _) => cart,
+          conflict: (cart, _, _, _, _, _, _, _) => cart,
+          error: (cart, _, _) => cart,
+          orElse: () => null,
+        );
+        final count = cart?.items.fold<int>(
+              0,
+              (sum, item) => sum + item.quantity,
+            ) ??
+            0;
+
+        return SizedBox(
+          width: 24,
+          height: 24,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              SvgPicture.asset(
+                iconAsset,
+                width: 24,
+                height: 24,
+                colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+              ),
+              if (count > 0)
+                PositionedDirectional(
+                  top: -6,
+                  end: -8,
+                  child: Container(
+                    constraints: const BoxConstraints(
+                      minWidth: 16,
+                      minHeight: 16,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: AppColors.surfaceCard(context),
+                        width: 1,
+                      ),
+                    ),
+                    child: Text(
+                      count > 99 ? '99+' : '$count',
+                      maxLines: 1,
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.caption(context).copyWith(
+                        color: AppColors.text,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w600,
+                        height: 1.1,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

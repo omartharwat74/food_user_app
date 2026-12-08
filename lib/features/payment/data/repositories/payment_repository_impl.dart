@@ -4,10 +4,10 @@ import 'package:food_user_app/core/errors/exceptions.dart';
 import 'package:food_user_app/core/network/dio_error_mapper.dart';
 import 'package:food_user_app/core/errors/failures.dart';
 import 'package:food_user_app/features/payment/data/datasources/payment_remote_data_source.dart';
-import 'package:food_user_app/features/payment/data/models/checkout_request_dto.dart';
+// LEGACY (C15): import 'package:food_user_app/features/payment/data/models/checkout_request_dto.dart';
 import 'package:food_user_app/features/payment/data/models/save_card_request_dto.dart';
-import 'package:food_user_app/features/payment/data/models/checkout_response_dto.dart';
-import 'package:food_user_app/features/payment/domain/entities/checkout_result.dart';
+// LEGACY (C15): import 'package:food_user_app/features/payment/data/models/checkout_response_dto.dart';
+// LEGACY (C15): import 'package:food_user_app/features/payment/domain/entities/checkout_result.dart';
 import 'package:food_user_app/features/payment/domain/entities/payment_card.dart';
 import 'package:food_user_app/features/payment/domain/repositories/payment_repository.dart';
 
@@ -49,18 +49,6 @@ class PaymentRepositoryImpl implements PaymentRepository {
     }
   }
 
-  @override
-  Future<Either<Failure, CheckoutResult>> checkout(
-    CheckoutRequestDto request,
-  ) async {
-    try {
-      final dto = await remoteDataSource.checkout(request);
-      return Right(dto.toEntity());
-    } catch (e) {
-      return Left(_mapExceptionToFailure(e));
-    }
-  }
-
   Failure _mapExceptionToFailure(Object error) {
     if (error is DioException) {
       return _mapExceptionToFailure(DioErrorMapper.map(error));
@@ -78,3 +66,18 @@ class PaymentRepositoryImpl implements PaymentRepository {
     return UnknownFailure(error.toString());
   }
 }
+
+// ── LEGACY (C15): unused members removed from `class PaymentRepositoryImpl implements PaymentRepository` ──
+// Original code from HEAD, commented out. Uncomment inside the class to restore.
+//   @override
+//   Future<Either<Failure, CheckoutResult>> checkout(
+//     CheckoutRequestDto request,
+//   ) async {
+//     try {
+//       final dto = await remoteDataSource.checkout(request);
+//       return Right(dto.toEntity());
+//     } catch (e) {
+//       return Left(_mapExceptionToFailure(e));
+//     }
+//   }
+//

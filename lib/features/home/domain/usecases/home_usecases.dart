@@ -156,3 +156,35 @@ class GetSpotlightsUseCase
     return _repository.getSpotlights(sectionId: params.sectionId);
   }
 }
+
+class GetSpotlightStoresParams extends Equatable {
+  final int spotlightId;
+  final int page;
+  final int perPage;
+  const GetSpotlightStoresParams({
+    required this.spotlightId,
+    this.page = 1,
+    this.perPage = 10,
+  });
+
+  @override
+  List<Object?> get props => [spotlightId, page, perPage];
+}
+
+/// `GET /api/v1/spotlights/stores` (C11)
+class GetSpotlightStoresUseCase
+    extends UseCase<StoreListResult, GetSpotlightStoresParams> {
+  GetSpotlightStoresUseCase(this._repository);
+  final HomeRepository _repository;
+
+  @override
+  Future<Either<Failure, StoreListResult>> call(
+    GetSpotlightStoresParams params,
+  ) {
+    return _repository.getSpotlightStores(
+      spotlightId: params.spotlightId,
+      page: params.page,
+      perPage: params.perPage,
+    );
+  }
+}

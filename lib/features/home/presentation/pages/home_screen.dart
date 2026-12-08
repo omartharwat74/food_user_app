@@ -117,7 +117,7 @@ class _HomeHeader extends StatelessWidget {
           PositionedDirectional(
             top: 16 + topPadding,
             start: AppSpacing.md,
-            end: AppSpacing.md,
+            end: isGuest ? AppSpacing.md : AppSpacing.md + 48,
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: isGuest
@@ -125,6 +125,21 @@ class _HomeHeader extends StatelessWidget {
                   : _LocationRow(copy: copy),
             ),
           ),
+          if (!isGuest)
+            PositionedDirectional(
+              top: 8 + topPadding,
+              end: AppSpacing.md - 8,
+              child: IconButton(
+                tooltip: AppLocalizations.of(context)!.notificationsTitle,
+                onPressed: () => context.push(RouteNames.notifications),
+                icon: const AppSvgImage.asset(
+                  AppAssets.mainNotification,
+                  width: 24,
+                  height: 24,
+                  color: Colors.white,
+                ),
+              ),
+            ),
           PositionedDirectional(
             start: AppSpacing.md,
             end: AppSpacing.md,
@@ -294,7 +309,9 @@ class _SearchEntryState extends State<_SearchEntry> {
           child: AppSearchField(
             controller: _controller,
             hint: widget.copy.searchHint,
-            height: 40,
+            height: 42,
+            iconAsset: AppAssets.serviceSearchIcon,
+
             hintColor: AppColors.inputHintStrong,
           ),
         ),
@@ -360,7 +377,12 @@ class _SpotlightsSections extends StatelessWidget {
                         Expanded(child: _SectionHeader(title: spotlight.name)),
                         if (spotlight.hasMore)
                           TextButton(
-                            onPressed: () {},
+                            onPressed: () => context.push(
+                              RouteNames.spotlightStoresFor(
+                                spotlight.id,
+                                spotlight.name,
+                              ),
+                            ),
                             child: Text(
                               AppLocalizations.of(context)!.seeAll,
                               style: AppTextStyles.caption(context).copyWith(
@@ -397,6 +419,7 @@ class _SpotlightsSections extends StatelessWidget {
                           deliveryTimeMin: store.prepTimeFrom ?? 0,
                           deliveryTimeMax: store.prepTimeTo ?? 0,
                           deliveryFee: 0.0,
+                          minOrderAmount: store.minOrderAmount?.toDouble(),
                           isFavorited: false,
                           isMajor: store.isMajor,
                           availability: store.availability,
@@ -447,10 +470,9 @@ class _HomeCopy {
     final locale = Localizations.localeOf(context);
     final l10n = AppLocalizations.of(context)!;
     final selectedAddressObj = SavedAddressesScope.of(context).selectedAddress;
-    final selectedAddress =
-        (selectedAddressObj?.fullAddress != null &&
-            selectedAddressObj!.fullAddress!.trim().isNotEmpty)
-        ? selectedAddressObj.fullAddress!.trim()
+    final fullAddress = selectedAddressObj?.fullAddress.trim() ?? '';
+    final selectedAddress = fullAddress.isNotEmpty
+        ? fullAddress
         : selectedAddressObj?.shortLocation(locale);
 
     return _HomeCopy(

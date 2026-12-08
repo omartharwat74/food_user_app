@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:food_user_app/core/constants/app_assets.dart';
 import 'package:food_user_app/core/theme/app_colors.dart';
 import 'package:food_user_app/core/theme/text_styles.dart';
+import 'package:food_user_app/features/profile/domain/models/saved_address.dart';
+import 'package:food_user_app/features/profile/presentation/widgets/address_type_icon.dart';
 import 'package:food_user_app/l10n/app_localizations.dart';
 
 class AddressTypeSelector extends StatelessWidget {
@@ -19,33 +20,13 @@ class AddressTypeSelector extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
 
     final types = [
-      {
-        'key': 'primary',
-        'label': l10n.addressTypeHome,
-        'icon': AppAssets.addressTypeHome,
-      },
-      {
-        'key': 'work',
-        'label': l10n.addressTypeWork,
-        'icon': AppAssets.addressTypeWork,
-      },
-      {
-        'key': 'other',
-        'label': l10n.addressTypeOffice,
-        'icon': AppAssets.addressTypeOffice,
-      },
+      (key: SavedAddress.typeHome, label: l10n.addressTypeHome),
+      (key: SavedAddress.typeWork, label: l10n.addressTypeWork),
+      (key: SavedAddress.typeOther, label: l10n.addressTypeOther),
     ];
 
-    // Determine the active key. Default to 'primary' (Home) if null or unmapped.
-    String activeKey = 'primary';
-    if (initialValue != null) {
-      final val = initialValue!.toLowerCase();
-      if (val == 'work') {
-        activeKey = 'work';
-      } else if (val == 'other' || val == 'apartment' || val == 'office') {
-        activeKey = 'other';
-      }
-    }
+    // Unknown / missing values fall back to `home`.
+    final activeKey = SavedAddress.normalizeType(initialValue);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -59,13 +40,13 @@ class AddressTypeSelector extends StatelessWidget {
         const SizedBox(height: 12),
         Row(
           children: types.map((type) {
-            final isSelected = activeKey == type['key'];
+            final isSelected = activeKey == type.key;
             return Padding(
               padding: const EdgeInsetsDirectional.only(end: 10),
               child: InkWell(
                 onTap: () {
                   if (!isSelected) {
-                    onChanged(type['key'] as String);
+                    onChanged(type.key);
                   }
                 },
                 borderRadius: BorderRadius.circular(10),
@@ -89,17 +70,16 @@ class AddressTypeSelector extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Image.asset(
-                        type['icon'] as String,
-                        width: 18,
-                        height: 18,
+                      AddressTypeIcon(
+                        type: type.key,
+                        size: 18,
                         color: isSelected
                             ? AppColors.primary
                             : AppColors.paragraph(context),
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        type['label'] as String,
+                        type.label,
                         style: AppTextStyles.body(context).copyWith(
                           fontSize: 13,
                           fontWeight: isSelected

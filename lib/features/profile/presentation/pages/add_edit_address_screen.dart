@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:food_user_app/core/constants/app_assets.dart';
+// LEGACY (C18 / Q8): import 'package:food_user_app/core/constants/app_constants.dart';
+import 'package:food_user_app/core/errors/failures.dart';
 import 'package:food_user_app/core/router/route_names.dart';
 import 'package:food_user_app/core/theme/app_colors.dart';
 import 'package:food_user_app/core/theme/text_styles.dart';
@@ -30,73 +33,6 @@ class ProfileAddressDetailsArgs {
   final bool isOnboarding;
 }
 
-class AddressMapSelectionScreen extends StatelessWidget {
-  const AddressMapSelectionScreen({super.key, required this.mode});
-
-  final AddressFlowMode mode;
-
-  static const _screenPadding = 16.0;
-  static const _topInset = 20.0;
-  static const _contentTopGap = 20.0;
-  static const _mapHeight = 469.0;
-  static const _buttonHeight = 48.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final detailsRoute = mode == AddressFlowMode.add
-        ? RouteNames.addressBookAddDetails
-        : RouteNames.addressBookEditDetails;
-
-    return Scaffold(
-      backgroundColor: AppColors.scaffoldBackground(context),
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.only(
-                start: _screenPadding,
-                top: _topInset,
-                end: _screenPadding,
-              ),
-              child: _AddressFlowHeader(title: l10n.chooseLocation),
-            ),
-            const SizedBox(height: _contentTopGap),
-            Expanded(
-              child: SingleChildScrollView(
-                physics: const ClampingScrollPhysics(),
-                padding: const EdgeInsetsDirectional.symmetric(
-                  horizontal: _screenPadding,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _SearchLocationField(label: l10n.searchForAddress),
-                    const SizedBox(height: 12),
-                    const _MapPreview(
-                      latLng: LatLng(30.0444, 31.2357),
-                      height: _mapHeight,
-                    ),
-                    const SizedBox(height: 16),
-                    _SelectedLocationRow(text: l10n.deliveryAddress, size: 24),
-                    const SizedBox(height: 24),
-                    // TODO: Replace static map preview with the real map picker.
-                  ],
-                ),
-              ),
-            ),
-            _AddressBottomBar(
-              label: l10n.confirmLocation,
-              onTap: () => context.push(detailsRoute),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class AddressDetailsScreen extends StatefulWidget {
   const AddressDetailsScreen({
     super.key,
@@ -118,31 +54,39 @@ class AddressDetailsScreen extends StatefulWidget {
 }
 
 class _AddressDetailsScreenState extends State<AddressDetailsScreen> {
-  // fullAddress is sourced from the map pick result or existing address;
-  // it is sent silently in the API payload — no UI input field needed.
-  String _fullAddress = '';
   final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
   final _buildingController = TextEditingController();
   final _floorController = TextEditingController();
   final _apartmentController = TextEditingController();
   String? _hydratedAddressId;
-  String _selectedAddressType = 'primary';
+  String _selectedAddressType = SavedAddress.typeHome;
 
-  @override
-  void initState() {
-    super.initState();
-    final initialAddress = widget.mapResult?.address;
-    if (initialAddress != null && initialAddress.isNotEmpty) {
-      _fullAddress = initialAddress;
-    }
-  }
+  bool _makeDefault = false;
 
   @override
   void dispose() {
+    _nameController.dispose();
     _buildingController.dispose();
     _floorController.dispose();
     _apartmentController.dispose();
     super.dispose();
+  }
+
+  /// Suggested name for `home` / `work`; `other` has none (name is required).
+  String _suggestedName(AppLocalizations l10n, String type) {
+    switch (type) {
+      case SavedAddress.typeHome:
+        return l10n.addressTypeHome;
+      case SavedAddress.typeWork:
+        return l10n.addressTypeWork;
+      default:
+        return '';
+    }
+  }
+
+  void _onTypeChanged(String type) {
+    setState(() => _selectedAddressType = type);
   }
 
   @override
@@ -161,14 +105,19 @@ class _AddressDetailsScreenState extends State<AddressDetailsScreen> {
               : addressesController.addressById(widget.addressId!))
         : null;
     _hydrateFields(editedAddress);
-    final previewAddress =
-        widget.mapResult?.address ??
-        editedAddress?.location(Localizations.localeOf(context)) ??
+    // The first address always becomes the default on the server, so the
+    // toggle is only offered when other addresses already exist.
+    final showDefaultToggle =
+        !isEdit && addressesController.addresses.isNotEmpty;
+    final previewAddress = _resolvedLocation(editedAddress)?.address ??
         l10n.deliveryAddress;
-    final previewLatLng = LatLng(
-      widget.mapResult?.latitude ?? editedAddress?.latitude ?? 30.0444,
-      widget.mapResult?.longitude ?? editedAddress?.longitude ?? 31.2357,
-    );
+    final resolved = _resolvedLocation(editedAddress);
+    // No point yet → no map (never a hard-coded city; Q8).
+    // LEGACY (C18 / Q8): `: AppConstants.defaultCityCenter;`
+    final LatLng? previewLatLng =
+        (resolved?.lat != null && resolved?.lng != null)
+        ? LatLng(resolved!.lat!, resolved.lng!)
+        : null;
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground(context),
@@ -194,18 +143,42 @@ class _AddressDetailsScreenState extends State<AddressDetailsScreen> {
                 child: Form(
                   key: _formKey,
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _CurrentAddressPreview(
                         address: previewAddress,
                         latLng: previewLatLng,
                       ),
+                      const SizedBox(height: 24),
+                      AddressTypeSelector(
+                        initialValue: _selectedAddressType,
+                        onChanged: (value) => _onTypeChanged(value),
+                      ),
+                      const SizedBox(height: 16),
+                      _AddressInputField(
+                        hint: _selectedAddressType == SavedAddress.typeOther
+                            ? l10n.addressNameLabel
+                            : _suggestedName(l10n, _selectedAddressType),
+                        controller: _nameController,
+                        validator: (value) {
+                          if (_selectedAddressType == SavedAddress.typeOther &&
+                              (value == null || value.trim().isEmpty)) {
+                            return l10n.fieldRequired;
+                          }
+                          return null;
+                        },
+                      ),
                       const SizedBox(height: 16),
                       _AddressInputField(
                         hint: l10n.building,
                         controller: _buildingController,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
                         validator: (value) {
                           if (value == null || value.trim().isEmpty) {
-                            return AppLocalizations.of(context)!.fieldRequired;
+                            return l10n.fieldRequired;
                           }
                           return null;
                         },
@@ -218,11 +191,13 @@ class _AddressDetailsScreenState extends State<AddressDetailsScreen> {
                             child: _AddressInputField(
                               hint: l10n.floor,
                               controller: _floorController,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
                               validator: (value) {
                                 if (value == null || value.trim().isEmpty) {
-                                  return AppLocalizations.of(
-                                    context,
-                                  )!.fieldRequired;
+                                  return l10n.fieldRequired;
                                 }
                                 return null;
                               },
@@ -233,11 +208,13 @@ class _AddressDetailsScreenState extends State<AddressDetailsScreen> {
                             child: _AddressInputField(
                               hint: l10n.apartment,
                               controller: _apartmentController,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
                               validator: (value) {
                                 if (value == null || value.trim().isEmpty) {
-                                  return AppLocalizations.of(
-                                    context,
-                                  )!.fieldRequired;
+                                  return l10n.fieldRequired;
                                 }
                                 return null;
                               },
@@ -245,15 +222,24 @@ class _AddressDetailsScreenState extends State<AddressDetailsScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 24),
-                      AddressTypeSelector(
-                        initialValue: _selectedAddressType,
-                        onChanged: (value) {
-                          setState(() {
-                            _selectedAddressType = value;
-                          });
-                        },
-                      ),
+                      if (showDefaultToggle) ...[
+                        const SizedBox(height: 12),
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          value: _makeDefault,
+                          activeTrackColor: AppColors.primary,
+                          onChanged: (value) =>
+                              setState(() => _makeDefault = value),
+                          title: Text(
+                            l10n.addressSetAsDefault,
+                            style: AppTextStyles.body(context).copyWith(
+                              color: AppColors.onSurface(context),
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
                     ],
                   ),
                 ),
@@ -271,17 +257,27 @@ class _AddressDetailsScreenState extends State<AddressDetailsScreen> {
                         context: context,
                         mode: widget.mode,
                         existingAddress: editedAddress,
-                        mapResult: widget.mapResult,
                       );
                       if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            ok ? snackMessage : l10n.authErrorRequestFailed,
+                      if (!ok) {
+                        // Show the backend's message (e.g. "outside the
+                        // service area") instead of a generic error.
+                        final failure = addressesController.lastError;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              failure is Failure && failure.message.isNotEmpty
+                                  ? failure.message
+                                  : l10n.authErrorRequestFailed,
+                            ),
+                            backgroundColor: AppColors.error,
                           ),
-                        ),
+                        );
+                        return;
+                      }
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(snackMessage)),
                       );
-                      if (!ok) return;
 
                       if (widget.mode == AddressFlowMode.onboarding) {
                         context.go(RouteNames.home);
@@ -303,60 +299,64 @@ class _AddressDetailsScreenState extends State<AddressDetailsScreen> {
   void _hydrateFields(SavedAddress? address) {
     if (address == null || _hydratedAddressId == address.id) return;
     _hydratedAddressId = address.id;
+    _nameController.text = address.name;
+    // Numeric fields: the input formatter only guards new typing, so legacy
+    // stored values are sanitized here as well.
     _buildingController.text = address.buildingNumber ?? '';
     _floorController.text = address.floor ?? '';
     _apartmentController.text = address.apartment ?? '';
-    // Silently capture the full address for the API payload.
-    if (_fullAddress.isEmpty) {
-      _fullAddress = address.fullAddress ?? address.locationEn;
+    _selectedAddressType = SavedAddress.normalizeType(address.addressType);
+  }
+
+  /// The location to save. Text and coordinates always come from the same
+  /// source: a new map pick wins as a whole; otherwise the existing address
+  /// is kept as a whole. New coordinates are never paired with old text.
+  ({String address, double? lat, double? lng})? _resolvedLocation(
+    SavedAddress? existingAddress,
+  ) {
+    final mapResult = widget.mapResult;
+    if (mapResult != null) {
+      return (
+        address: mapResult.address,
+        lat: mapResult.latitude,
+        lng: mapResult.longitude,
+      );
     }
-    // Set initial address type based on existing
-    if (address.addressType != null) {
-      final t = address.addressType!.toLowerCase();
-      if (t == 'work') {
-        _selectedAddressType = 'work';
-      } else if (t == 'other')
-        _selectedAddressType = 'other';
-      else
-        _selectedAddressType = 'primary';
+    if (existingAddress != null) {
+      return (
+        address: existingAddress.fullAddress,
+        lat: existingAddress.latitude,
+        lng: existingAddress.longitude,
+      );
     }
+    return null;
   }
 
   Future<bool> _submitAddress({
     required BuildContext context,
     required AddressFlowMode mode,
     required SavedAddress? existingAddress,
-    required MapPickerResult? mapResult,
   }) {
     final l10n = AppLocalizations.of(context)!;
     final controller = SavedAddressesScope.of(context);
-    final locale = Localizations.localeOf(context);
-    final location =
-        mapResult?.address ??
-        existingAddress?.location(locale) ??
-        l10n.deliveryAddress;
-    final detailedAddress = _fullAddress.trim().isNotEmpty
-        ? _fullAddress.trim()
-        : location;
-    final selectedLatitude = mapResult?.latitude ?? existingAddress?.latitude;
-    final selectedLongitude =
-        mapResult?.longitude ?? existingAddress?.longitude;
-    final validationPassed =
-        !((mode == AddressFlowMode.add || mode == AddressFlowMode.onboarding) &&
-            mapResult == null) &&
-        detailedAddress.trim().isNotEmpty;
+    final location = _resolvedLocation(existingAddress);
+    final isCreate =
+        mode == AddressFlowMode.add || mode == AddressFlowMode.onboarding;
+    final validationPassed = location != null &&
+        location.address.trim().isNotEmpty &&
+        (!isCreate || widget.mapResult != null);
+
+    final typedName = _nameController.text.trim();
+    final name = typedName.isNotEmpty
+        ? typedName
+        : _suggestedName(l10n, _selectedAddressType);
 
     _logAddressDebug(
       'ADD_ADDRESS_UI_SUBMIT '
-      'selectedLat=$selectedLatitude '
-      'selectedLng=$selectedLongitude '
-      'fullAddress="$detailedAddress" '
-      'label="${existingAddress?.title(locale) ?? l10n.apartmentAddressTitle}" '
-      'addressType="${existingAddress?.addressType ?? 'APARTMENT'}" '
-      'buildingNumber="${_buildingController.text}" '
-      'floor="${_floorController.text}" '
-      'apartment="${_apartmentController.text}" '
-      'isDefault=${existingAddress?.isDefault ?? controller.addresses.isEmpty} '
+      'lat=${location?.lat} lng=${location?.lng} '
+      'fullAddress="${location?.address}" '
+      'name="$name" type="$_selectedAddressType" '
+      'isDefault=${isCreate ? _makeDefault : null} '
       'validationPassed=$validationPassed',
     );
 
@@ -364,28 +364,19 @@ class _AddressDetailsScreenState extends State<AddressDetailsScreen> {
       return Future.value(false);
     }
 
-    final latitude = selectedLatitude ?? 30.0444;
-    final longitude = selectedLongitude ?? 31.2357;
-
-    String localizedLabel = l10n.addressTypeHome;
-    if (_selectedAddressType == 'work') {
-      localizedLabel = l10n.addressTypeWork;
-    } else if (_selectedAddressType == 'other')
-      localizedLabel = l10n.addressTypeOffice;
-
     final input = SavedAddressInput(
-      label: localizedLabel,
-      fullAddress: detailedAddress,
-      lat: latitude,
-      lng: longitude,
-      city: existingAddress?.city ?? mapResult?.city,
-      neighborhood: existingAddress?.neighborhood ?? mapResult?.neighborhood,
+      label: name,
+      fullAddress: location.address.trim(),
+      lat: location.lat,
+      lng: location.lng,
       streetNumber: existingAddress?.streetNumber,
       buildingNumber: _buildingController.text,
       floor: _floorController.text,
       apartment: _apartmentController.text,
       addressType: _selectedAddressType,
-      isDefault: existingAddress?.isDefault ?? controller.addresses.isEmpty,
+      // Default status is changed from the address book; on create it is
+      // only sent when the user asked for it.
+      isDefault: isCreate && _makeDefault ? true : null,
     );
 
     if (mode == AddressFlowMode.edit && existingAddress != null) {
@@ -449,62 +440,13 @@ class _AddressFlowHeader extends StatelessWidget {
   }
 }
 
-class _SearchLocationField extends StatelessWidget {
-  const _SearchLocationField({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 40,
-      padding: const EdgeInsetsDirectional.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceCard(context),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border(context), width: 0.5),
-      ),
-      child: Row(
-        children: [
-          SvgPicture.asset(
-            AppAssets.addressSearchIcon,
-            width: 16,
-            height: 16,
-            colorFilter: ColorFilter.mode(
-              AppColors.paragraph(context),
-              BlendMode.srcIn,
-            ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.start,
-              style: AppTextStyles.caption(context).copyWith(
-                color: AppColors.paragraph(context),
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                height: 1.3,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _MapPreview extends StatelessWidget {
   const _MapPreview({
     required this.latLng,
-    this.height,
     this.compactBottomRadius = false,
   });
 
   final LatLng latLng;
-  final double? height;
   final bool compactBottomRadius;
 
   @override
@@ -517,14 +459,7 @@ class _MapPreview extends StatelessWidget {
       borderRadius: radius,
       child: Stack(
         children: [
-          if (height == null)
-            _StaticMap(latLng: latLng)
-          else
-            SizedBox(
-              height: height,
-              width: double.infinity,
-              child: _StaticMap(latLng: latLng),
-            ),
+          _StaticMap(latLng: latLng),
           Positioned.fill(
             child: ColoredBox(color: AppColors.black.withValues(alpha: 0.20)),
           ),
@@ -600,7 +535,9 @@ class _CurrentAddressPreview extends StatelessWidget {
   const _CurrentAddressPreview({required this.address, required this.latLng});
 
   final String address;
-  final LatLng latLng;
+
+  /// Null when the address has no point yet: the map area stays empty.
+  final LatLng? latLng;
 
   @override
   Widget build(BuildContext context) {
@@ -642,7 +579,9 @@ class _CurrentAddressPreview extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Expanded(
-            child: _MapPreview(latLng: latLng, compactBottomRadius: true),
+            child: latLng == null
+                ? const SizedBox.shrink()
+                : _MapPreview(latLng: latLng!, compactBottomRadius: true),
           ),
         ],
       ),
@@ -682,11 +621,15 @@ class _AddressInputField extends StatefulWidget {
     required this.hint,
     this.controller,
     this.validator,
+    this.keyboardType,
+    this.inputFormatters,
   });
 
   final String hint;
   final TextEditingController? controller;
   final String? Function(String?)? validator;
+  final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
 
   @override
   State<_AddressInputField> createState() => _AddressInputFieldState();
@@ -725,6 +668,8 @@ class _AddressInputFieldState extends State<_AddressInputField> {
       focusNode: _focusNode,
       controller: widget.controller,
       validator: widget.validator,
+      keyboardType: widget.keyboardType,
+      inputFormatters: widget.inputFormatters,
       onTapOutside: (_) => FocusScope.of(context).unfocus(),
       textAlign: TextAlign.start,
       cursorColor: AppColors.cursor(context),
@@ -790,7 +735,7 @@ class _AddressBottomBar extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
-          height: AddressMapSelectionScreen._buttonHeight,
+          height: 48,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: AppColors.primary,
@@ -818,3 +763,119 @@ class _AddressBottomBar extends StatelessWidget {
     );
   }
 }
+
+// ── LEGACY (C17): AddressMapSelectionScreen + _SearchLocationField — old map
+// step, replaced by MapPickerScreen. Original code from HEAD, commented out.
+// class AddressMapSelectionScreen extends StatelessWidget {
+//   const AddressMapSelectionScreen({super.key, required this.mode});
+//
+//   final AddressFlowMode mode;
+//
+//   static const _screenPadding = 16.0;
+//   static const _topInset = 20.0;
+//   static const _contentTopGap = 20.0;
+//   static const _mapHeight = 469.0;
+//   static const _buttonHeight = 48.0;
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     final l10n = AppLocalizations.of(context)!;
+//     final detailsRoute = mode == AddressFlowMode.add
+//         ? RouteNames.addressBookAddDetails
+//         : RouteNames.addressBookEditDetails;
+//
+//     return Scaffold(
+//       backgroundColor: AppColors.scaffoldBackground(context),
+//       body: SafeArea(
+//         bottom: false,
+//         child: Column(
+//           children: [
+//             Padding(
+//               padding: const EdgeInsetsDirectional.only(
+//                 start: _screenPadding,
+//                 top: _topInset,
+//                 end: _screenPadding,
+//               ),
+//               child: _AddressFlowHeader(title: l10n.chooseLocation),
+//             ),
+//             const SizedBox(height: _contentTopGap),
+//             Expanded(
+//               child: SingleChildScrollView(
+//                 physics: const ClampingScrollPhysics(),
+//                 padding: const EdgeInsetsDirectional.symmetric(
+//                   horizontal: _screenPadding,
+//                 ),
+//                 child: Column(
+//                   crossAxisAlignment: CrossAxisAlignment.stretch,
+//                   children: [
+//                     _SearchLocationField(label: l10n.searchForAddress),
+//                     const SizedBox(height: 12),
+//                     const _MapPreview(
+//                       latLng: LatLng(30.0444, 31.2357),
+//                       height: _mapHeight,
+//                     ),
+//                     const SizedBox(height: 16),
+//                     _SelectedLocationRow(text: l10n.deliveryAddress, size: 24),
+//                     const SizedBox(height: 24),
+//                     // TODO: Replace static map preview with the real map picker.
+//                   ],
+//                 ),
+//               ),
+//             ),
+//             _AddressBottomBar(
+//               label: l10n.confirmLocation,
+//               onTap: () => context.push(detailsRoute),
+//             ),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
+// }
+//
+// class _SearchLocationField extends StatelessWidget {
+//   const _SearchLocationField({required this.label});
+//
+//   final String label;
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     return Container(
+//       height: 40,
+//       padding: const EdgeInsetsDirectional.symmetric(horizontal: 12),
+//       decoration: BoxDecoration(
+//         color: AppColors.surfaceCard(context),
+//         borderRadius: BorderRadius.circular(10),
+//         border: Border.all(color: AppColors.border(context), width: 0.5),
+//       ),
+//       child: Row(
+//         children: [
+//           SvgPicture.asset(
+//             AppAssets.addressSearchIcon,
+//             width: 16,
+//             height: 16,
+//             colorFilter: ColorFilter.mode(
+//               AppColors.paragraph(context),
+//               BlendMode.srcIn,
+//             ),
+//           ),
+//           const SizedBox(width: 4),
+//           Expanded(
+//             child: Text(
+//               label,
+//               maxLines: 1,
+//               overflow: TextOverflow.ellipsis,
+//               textAlign: TextAlign.start,
+//               style: AppTextStyles.caption(context).copyWith(
+//                 color: AppColors.paragraph(context),
+//                 fontSize: 12,
+//                 fontWeight: FontWeight.w400,
+//                 height: 1.3,
+//               ),
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+// }

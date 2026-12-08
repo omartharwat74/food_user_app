@@ -6,7 +6,6 @@ import 'package:food_user_app/core/constants/app_assets.dart';
 import 'package:food_user_app/core/router/route_names.dart';
 import 'package:food_user_app/core/theme/app_colors.dart';
 import 'package:food_user_app/core/theme/text_styles.dart';
-import 'package:food_user_app/core/utils/store_address_cache.dart';
 import 'package:food_user_app/core/widgets/keyboard_dismiss_on_tap.dart';
 import 'package:food_user_app/core/widgets/top_snackbar.dart';
 import 'package:food_user_app/features/cart/domain/entities/cart.dart';
@@ -17,8 +16,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:food_user_app/features/cart/presentation/cubit/cart_cubit.dart';
 import 'package:food_user_app/features/cart/presentation/cubit/cart_state.dart';
 import 'package:food_user_app/features/profile/presentation/controllers/saved_addresses_scope.dart';
-import 'package:food_user_app/features/restaurant/presentation/cubit/restaurant_detail_cubit.dart';
-import 'package:food_user_app/features/store/presentation/cubit/store_detail_cubit.dart';
 
 class CartScreen extends StatefulWidget {
   const CartScreen({super.key, this.isActive = true});
@@ -128,6 +125,9 @@ class _CartScreenState extends State<CartScreen> {
                           l10n: l10n,
                           restaurantName:
                               cart.items.isNotEmpty ? cart.restaurantName : null,
+                          onClear: cart.items.isNotEmpty
+                              ? _confirmClearCart
+                              : null,
                         ),
                       ),
                     ),
@@ -221,6 +221,35 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
+  Future<void> _confirmClearCart() async {
+    final l10n = AppLocalizations.of(context)!;
+    final cubit = context.read<CartCubit>();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.cartClearTitle),
+        content: Text(l10n.cartClearMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              l10n.cartClearAction,
+              style: const TextStyle(color: AppColors.error),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    await cubit.clearCart();
+  }
+
   Future<void> _handleApplyCoupon(String code) async {
     final l10n = AppLocalizations.of(context)!;
     int? addressId;
@@ -281,10 +310,10 @@ class _CartScreenState extends State<CartScreen> {
       orElse: () => null,
     );
     final note = _notesController.text.trim();
-    final storeId = cart?.store?.id?.toString() ??
-        cart?.restaurantId ??
-        RestaurantDetailCubit.lastLoadedRestaurant?.id ??
-        StoreDetailCubit.lastLoadedStore?.id;
+    // The store always comes from the cart itself, never from the last
+    // store/restaurant screen that was opened.
+    final storeId = cart?.store?.id?.toString();
+    final cartStoreAddress = cart?.store?.address?.trim();
     final completed = await context.push<bool>(
       RouteNames.checkout,
       extra: {
@@ -292,17 +321,10 @@ class _CartScreenState extends State<CartScreen> {
         'note': note.isNotEmpty ? note : null,
         'isSelfPickup': cart?.isSelfPickup == true || _isSelfPickup,
         'restaurantName': cart?.store?.name ?? cart?.restaurantName,
-        'restaurantAddress': (cart?.store?.address?.trim().isNotEmpty == true)
-            ? cart!.store!.address!.trim()
-            : (cart?.restaurantAddress?.trim().isNotEmpty == true)
-                ? cart!.restaurantAddress!.trim()
-                : (StoreAddressCache.get(storeId)?.isNotEmpty == true)
-                    ? StoreAddressCache.get(storeId)!
-                    : (RestaurantDetailCubit.lastLoadedRestaurant?.address.trim().isNotEmpty == true)
-                        ? RestaurantDetailCubit.lastLoadedRestaurant!.address.trim()
-                        : (StoreDetailCubit.lastLoadedStore?.address.trim().isNotEmpty == true)
-                            ? StoreDetailCubit.lastLoadedStore!.address.trim()
-                            : null,
+        'restaurantAddress':
+            (cartStoreAddress != null && cartStoreAddress.isNotEmpty)
+            ? cartStoreAddress
+            : null,
         'storeId': storeId,
       },
     );
@@ -355,10 +377,13 @@ class _CartEmptyPlaceholder extends StatelessWidget {
 }
 
 class _CartHeader extends StatelessWidget {
-  const _CartHeader({required this.l10n, this.restaurantName});
+  const _CartHeader({required this.l10n, this.restaurantName, this.onClear});
 
   final AppLocalizations l10n;
   final String? restaurantName;
+
+  /// Null when there is nothing to clear.
+  final VoidCallback? onClear;
 
   @override
   Widget build(BuildContext context) {
@@ -370,16 +395,44 @@ class _CartHeader extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text(
-              l10n.cartTitle,
-              textAlign: TextAlign.start,
-              style: AppTextStyles.heading4(context).copyWith(
-                color: AppColors.onSurface(context),
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                height: 1.4,
+            Expanded(
+              child: Text(
+                l10n.cartTitle,
+                textAlign: TextAlign.start,
+                style: AppTextStyles.heading4(context).copyWith(
+                  color: AppColors.onSurface(context),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  height: 1.4,
+                ),
               ),
             ),
+            if (onClear != null)
+              TextButton.icon(
+                onPressed: onClear,
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: SvgPicture.asset(
+                  AppAssets.cartDeleteIcon,
+                  width: 16,
+                  height: 16,
+                  colorFilter: const ColorFilter.mode(
+                    AppColors.error,
+                    BlendMode.srcIn,
+                  ),
+                ),
+                label: Text(
+                  l10n.cartClearAction,
+                  style: AppTextStyles.caption(context).copyWith(
+                    color: AppColors.error,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
           ],
         ),
         if (hasRestaurant) ...[

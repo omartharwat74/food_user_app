@@ -38,6 +38,7 @@ class _MockSnackbarService extends Mock implements SnackbarService {}
 
 void main() {
   setUpAll(() {
+    registerFallbackValue(const GetCartParams());
     registerFallbackValue(NoParams());
     registerFallbackValue(
       const UpdateCartItemParams(itemId: '1', quantity: 1),

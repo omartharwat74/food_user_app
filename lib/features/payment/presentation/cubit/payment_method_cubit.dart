@@ -27,19 +27,21 @@ class PaymentMethodCubit extends Cubit<PaymentMethodState> {
     );
   }
 
-  Future<void> saveCard(SaveCardParams params) async {
+  /// Saves a card. Returns null on success, or the backend error message.
+  /// The caller shows feedback only after this completes.
+  Future<String?> saveCard(SaveCardParams params) async {
     final currentState = state;
     emit(const PaymentMethodState.loading());
     final result = await saveCardUseCase(params);
-    if (isClosed) return;
-    result.fold(
+    if (isClosed) return null;
+    return result.fold(
       (failure) {
-        emit(PaymentMethodState.error(failure.message));
-        // Restore previous state if possible
+        // Restore the list; the message is returned to the caller.
         currentState.maybeWhen(
           loaded: (cards) => emit(PaymentMethodState.loaded(cards)),
-          orElse: () {},
+          orElse: () => emit(PaymentMethodState.error(failure.message)),
         );
+        return failure.message;
       },
       (card) {
         currentState.maybeWhen(
@@ -50,34 +52,34 @@ class PaymentMethodCubit extends Cubit<PaymentMethodState> {
             emit(PaymentMethodState.loaded([card]));
           },
         );
+        return null;
       },
     );
   }
 
-  Future<void> deleteCard(String cardId) async {
+  /// Deletes a card (optimistically). Returns null on success, or the
+  /// backend error message after rolling back.
+  Future<String?> deleteCard(String cardId) async {
     final currentState = state;
     final List<PaymentCard>? oldCards = currentState.maybeWhen(
       loaded: (cards) => cards,
       orElse: () => null,
     );
 
-    if (oldCards == null) return;
+    if (oldCards == null) return null;
 
     // Optimistic UI: remove card immediately
     final newCards = oldCards.where((c) => c.id != cardId).toList();
     emit(PaymentMethodState.loaded(newCards));
 
     final result = await deleteCardUseCase(DeleteCardParams(cardId: cardId));
-    if (isClosed) return;
-    result.fold(
+    if (isClosed) return null;
+    return result.fold(
       (failure) {
-        // Rollback on failure
-        emit(PaymentMethodState.error(failure.message));
         emit(PaymentMethodState.loaded(oldCards));
+        return failure.message;
       },
-      (_) {
-        // Success: state is already updated
-      },
+      (_) => null,
     );
   }
 }

@@ -111,6 +111,24 @@ class HomeRepositoryImpl implements HomeRepository {
     }
   }
 
+  @override
+  Future<Either<Failure, StoreListResult>> getSpotlightStores({
+    required int spotlightId,
+    int page = 1,
+    int perPage = 10,
+  }) async {
+    try {
+      final result = await remoteDataSource.getSpotlightStores(
+        spotlightId: spotlightId,
+        page: page,
+        perPage: perPage,
+      );
+      return Right(result);
+    } catch (e) {
+      return Left(_mapExceptionToFailure(e));
+    }
+  }
+
   Failure _mapExceptionToFailure(Object error) {
     if (error is DioException) {
       return _mapExceptionToFailure(DioErrorMapper.map(error));

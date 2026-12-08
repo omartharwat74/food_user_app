@@ -36,6 +36,7 @@ class StoreModel extends Store {
     super.availability,
     super.deliveryPrice,
     super.allowsSelfPickup,
+    super.minOrderAmount,
   });
 
   factory StoreModel.fromJson(Map<String, dynamic> json) {
@@ -85,6 +86,9 @@ class StoreModel extends Store {
               ? (json['delivery_fee'] as num).toDouble()
               : null),
       allowsSelfPickup: parseBoolFromJson(json['allows_self_pickup']),
+      minOrderAmount: json['min_order_amount'] is num
+          ? json['min_order_amount'] as num
+          : num.tryParse(json['min_order_amount']?.toString() ?? ''),
     );
   }
 }

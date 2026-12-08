@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -8,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:food_user_app/core/constants/app_assets.dart';
 import 'package:food_user_app/core/di/injection_container.dart' as di;
 import 'package:food_user_app/core/router/route_names.dart';
+import 'package:food_user_app/core/services/push_notification_service.dart';
 import 'package:food_user_app/core/services/snackbar_service.dart';
 import 'package:food_user_app/core/theme/app_colors.dart';
 import 'package:food_user_app/core/theme/text_styles.dart';
@@ -22,10 +25,6 @@ import 'package:food_user_app/features/order/presentation/cubit/order_detail_sta
 import 'package:food_user_app/features/order/presentation/cubit/order_history_cubit.dart';
 import 'package:food_user_app/features/order/presentation/utils/order_status_mapper.dart';
 import 'package:food_user_app/features/order/presentation/widgets/order_item_tile.dart';
-import 'package:food_user_app/features/restaurant/domain/repositories/restaurant_repository.dart';
-import 'package:food_user_app/features/restaurant/presentation/cubit/restaurant_detail_cubit.dart';
-import 'package:food_user_app/features/store/presentation/cubit/store_detail_cubit.dart';
-import 'package:food_user_app/core/utils/store_address_cache.dart';
 import 'package:food_user_app/l10n/app_localizations.dart';
 
 enum OrderDetailsStatus {
@@ -85,45 +84,27 @@ class _OrderDetailsScreenContentState
     extends State<_OrderDetailsScreenContent> {
   bool _hasRated = false;
   Locale? _lastLocale;
-  String? _storeAddress;
-  bool _isFetchingStoreAddress = false;
+  StreamSubscription<String>? _pushSubscription;
 
-  void _fetchStoreAddressIfNeeded(Order? order) {
-    if (order == null || !order.selfPickup) return;
-    if (_storeAddress != null) return;
-    final storeId = (order.store?.id != null && order.store!.id != 0)
-        ? order.store!.id.toString()
-        : (order.branchId.isNotEmpty && order.branchId != '0')
-            ? order.branchId
-            : null;
-    if (storeId == null || storeId.isEmpty) return;
+  @override
+  void initState() {
+    super.initState();
+    // Refresh when a push for this order arrives in the foreground (N2).
+    _pushSubscription = PushNotificationService().orderUpdates.listen((id) {
+      // Q5: pushes carry no order id yet ([anyOrder]) → reload whatever
+      // order is open.
+      if (!mounted) return;
+      if (id != widget.orderId && id != PushNotificationService.anyOrder) {
+        return;
+      }
+      context.read<OrderDetailCubit>().loadOrderDetails(widget.orderId);
+    });
+  }
 
-    final cached = StoreAddressCache.get(storeId);
-    if (cached != null && cached.isNotEmpty) {
-      _storeAddress = cached;
-      return;
-    }
-
-    if (_isFetchingStoreAddress) return;
-
-    if (di.sl.isRegistered<RestaurantRepository>()) {
-      _isFetchingStoreAddress = true;
-      di.sl<RestaurantRepository>().getStoreDetails(storeId).then((result) {
-        _isFetchingStoreAddress = false;
-        result.fold(
-          (_) {},
-          (restaurant) {
-            StoreAddressCache.set(storeId, restaurant.address);
-            StoreAddressCache.set(restaurant.id, restaurant.address);
-            if (mounted && restaurant.address.trim().isNotEmpty) {
-              setState(() {
-                _storeAddress = restaurant.address.trim();
-              });
-            }
-          },
-        );
-      });
-    }
+  @override
+  void dispose() {
+    _pushSubscription?.cancel();
+    super.dispose();
   }
 
   @override
@@ -153,14 +134,6 @@ class _OrderDetailsScreenContentState
       child: BlocBuilder<OrderDetailCubit, OrderDetailState>(
         builder: (context, state) {
           final order = state.order;
-          if (order != null &&
-              order.selfPickup &&
-              _storeAddress == null &&
-              !_isFetchingStoreAddress) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              _fetchStoreAddressIfNeeded(order);
-            });
-          }
 
           return PopScope<Order?>(
             canPop: true,
@@ -308,7 +281,6 @@ class _OrderDetailsScreenContentState
                                   _DeliveryAddressSection(
                                     order: order,
                                     l10n: l10n,
-                                    storeAddress: _storeAddress,
                                   ),
                                   const SizedBox(height: 16),
                                   _OrderItemsSection(
@@ -1211,29 +1183,22 @@ class _DeliveryAddressSection extends StatelessWidget {
   const _DeliveryAddressSection({
     required this.order,
     required this.l10n,
-    this.storeAddress,
   });
 
   final Order? order;
   final AppLocalizations l10n;
-  final String? storeAddress;
 
   @override
   Widget build(BuildContext context) {
     final isSelfPickup = order?.selfPickup == true;
     final title = isSelfPickup ? l10n.branchAddressTitle : l10n.deliverTo;
 
-    final resolvedStoreAddress = (storeAddress?.trim().isNotEmpty == true)
-        ? storeAddress!.trim()
-        : (order?.store?.address?.trim().isNotEmpty == true)
-            ? order!.store!.address!.trim()
-            : (StoreAddressCache.get(order?.store?.id.toString())?.isNotEmpty == true)
-                ? StoreAddressCache.get(order!.store!.id.toString())!
-                : (StoreDetailCubit.lastLoadedStore?.address.trim().isNotEmpty == true)
-                    ? StoreDetailCubit.lastLoadedStore!.address.trim()
-                    : (RestaurantDetailCubit.lastLoadedRestaurant?.address.trim().isNotEmpty == true)
-                        ? RestaurantDetailCubit.lastLoadedRestaurant!.address.trim()
-                        : null;
+    // The order carries a snapshot of its store's address from order time.
+    final storeAddress = order?.store?.address?.trim();
+    final resolvedStoreAddress =
+        (storeAddress != null && storeAddress.isNotEmpty)
+        ? storeAddress
+        : null;
 
     final hasResolvedAddress = isSelfPickup ? (resolvedStoreAddress != null) : true;
     final addressText = isSelfPickup

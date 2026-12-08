@@ -41,8 +41,16 @@ Map<String, dynamic> _$CartSummaryDetailsDtoToJson(
   'delivery': instance.delivery,
   'tax': instance.tax,
   'total': instance.total,
-  'self_pickup': const IntBoolConverter().toJson(instance.selfPickup ?? false),
+  'self_pickup': _$JsonConverterToJson<dynamic, bool>(
+    instance.selfPickup,
+    const IntBoolConverter().toJson,
+  ),
 };
+
+Json? _$JsonConverterToJson<Json, Value>(
+  Value? value,
+  Json? Function(Value value) toJson,
+) => value == null ? null : toJson(value);
 
 CartSummaryDto _$CartSummaryDtoFromJson(Map<String, dynamic> json) =>
     CartSummaryDto(
@@ -73,7 +81,10 @@ Map<String, dynamic> _$CartSummaryDtoToJson(CartSummaryDto instance) =>
       'store_id': instance.storeId,
       'summary': instance.summary,
       'coupon_code': instance.couponCode,
-      'self_pickup': const IntBoolConverter().toJson(instance.selfPickup ?? false),
+      'self_pickup': _$JsonConverterToJson<dynamic, bool>(
+        instance.selfPickup,
+        const IntBoolConverter().toJson,
+      ),
       'items': instance.items,
       'store': instance.store,
     };
@@ -88,6 +99,7 @@ CartItemDto _$CartItemDtoFromJson(Map<String, dynamic> json) => CartItemDto(
   totalPrice: json['total_price'] as num?,
   name: json['name'] as String?,
   image: json['image'] as String?,
+  note: json['note'] as String?,
   optionValueIds:
       (json['option_value_ids'] as List<dynamic>?)
           ?.map((e) => (e as num).toInt())
@@ -106,6 +118,7 @@ Map<String, dynamic> _$CartItemDtoToJson(CartItemDto instance) =>
       'total_price': instance.totalPrice,
       'name': instance.name,
       'image': instance.image,
+      'note': instance.note,
       'option_value_ids': instance.optionValueIds,
     };
 
@@ -117,6 +130,8 @@ CartStoreBriefDto _$CartStoreBriefDtoFromJson(Map<String, dynamic> json) =>
       deliveryFee: json['delivery_fee'] as num?,
       minOrderAmount: json['min_order_amount'] as num?,
       address: json['address'] as String?,
+      lat: json['lat'] as num?,
+      lng: json['lng'] as num?,
     );
 
 Map<String, dynamic> _$CartStoreBriefDtoToJson(CartStoreBriefDto instance) =>
@@ -127,4 +142,6 @@ Map<String, dynamic> _$CartStoreBriefDtoToJson(CartStoreBriefDto instance) =>
       'delivery_fee': instance.deliveryFee,
       'min_order_amount': instance.minOrderAmount,
       'address': instance.address,
+      'lat': instance.lat,
+      'lng': instance.lng,
     };

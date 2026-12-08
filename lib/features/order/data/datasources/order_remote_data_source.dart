@@ -2,15 +2,14 @@ import 'package:food_user_app/core/network/dio_client.dart';
 import 'package:food_user_app/core/constants/api_endpoints.dart';
 import 'package:food_user_app/core/errors/exceptions.dart';
 import 'package:food_user_app/features/order/data/models/order_dto.dart';
-import 'package:food_user_app/features/order/data/models/order_tracking_dto.dart';
 import 'package:food_user_app/features/order/data/models/orders_paginated_dto.dart';
 import 'package:food_user_app/features/order/data/models/place_order_request.dart';
+// LEGACY (L9/B5c): import 'package:food_user_app/features/order/data/models/order_tracking_dto.dart';
 
 abstract class OrderRemoteDataSource {
   Future<OrderDto> placeOrder(PlaceOrderRequest request);
   Future<OrdersPaginatedDto> getOrderHistory({int perPage = 10, int page = 1});
   Future<OrderDto> getOrderDetails(String orderId);
-  Future<OrderTrackingDto> trackOrder(String orderId);
   Future<OrderDto> cancelOrder({
     required String orderId,
     required String reason,
@@ -86,14 +85,6 @@ class OrderRemoteDataSourceImpl implements OrderRemoteDataSource {
   }
 
   @override
-  Future<OrderTrackingDto> trackOrder(String orderId) async {
-    final response = await _dioClient.dio.get(
-      ApiEndpoints.orderTracking(orderId),
-    );
-    return OrderTrackingDto.fromJson(response.data);
-  }
-
-  @override
   Future<OrderDto> cancelOrder({
     required String orderId,
     required String reason,
@@ -148,3 +139,16 @@ class OrderRemoteDataSourceImpl implements OrderRemoteDataSource {
     );
   }
 }
+
+// ── LEGACY (L9/B5c): unused members removed from `abstract class OrderRemoteDataSource` ──
+// Original code from HEAD, commented out. Uncomment inside the class to restore.
+//   Future<OrderTrackingDto> trackOrder(String orderId);
+//
+//   @override
+//   Future<OrderTrackingDto> trackOrder(String orderId) async {
+//     final response = await _dioClient.dio.get(
+//       ApiEndpoints.orderTracking(orderId),
+//     );
+//     return OrderTrackingDto.fromJson(response.data);
+//   }
+//

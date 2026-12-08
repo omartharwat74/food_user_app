@@ -27,6 +27,7 @@ class _MockDio extends Mock implements Dio {}
 
 void main() {
   setUpAll(() {
+    registerFallbackValue(const GetCartParams());
     registerFallbackValue(
       const AddToCartParams(
         productId: '1',

@@ -2,12 +2,12 @@ import 'package:dartz/dartz.dart' hide Order;
 import 'package:dio/dio.dart';
 import 'package:food_user_app/core/errors/failures.dart';
 import 'package:food_user_app/features/order/data/datasources/order_remote_data_source.dart';
-import 'package:food_user_app/features/order/data/models/order_tracking_dto.dart';
 import 'package:food_user_app/features/order/data/models/place_order_request.dart';
 import 'package:food_user_app/features/order/domain/entities/order.dart';
-import 'package:food_user_app/features/order/domain/entities/order_tracking.dart';
 import 'package:food_user_app/features/order/domain/entities/orders_paginated_data.dart';
 import '../../domain/repositories/order_repository.dart';
+// LEGACY (L9/B5c): import 'package:food_user_app/features/order/data/models/order_tracking_dto.dart';
+// LEGACY (L9/B5c): import 'package:food_user_app/features/order/domain/entities/order_tracking.dart';
 
 class OrderRepositoryImpl implements OrderRepository {
   final OrderRemoteDataSource remoteDataSource;
@@ -107,18 +107,6 @@ class OrderRepositoryImpl implements OrderRepository {
   }
 
   @override
-  Future<Either<Failure, OrderTracking>> trackOrder(String orderId) async {
-    try {
-      final dto = await remoteDataSource.trackOrder(orderId);
-      return Right(dto.toEntity());
-    } on DioException catch (e) {
-      return Left(ServerFailure(e.message ?? 'Server error'));
-    } catch (e) {
-      return Left(ServerFailure(e.toString()));
-    }
-  }
-
-  @override
   Future<Either<Failure, void>> submitReview({
     required int orderId,
     required int storeId,
@@ -165,3 +153,18 @@ class OrderRepositoryImpl implements OrderRepository {
     }
   }
 }
+
+// ── LEGACY (L9/B5c): unused members removed from `class OrderRepositoryImpl implements OrderRepository` ──
+// Original code from HEAD, commented out. Uncomment inside the class to restore.
+//   @override
+//   Future<Either<Failure, OrderTracking>> trackOrder(String orderId) async {
+//     try {
+//       final dto = await remoteDataSource.trackOrder(orderId);
+//       return Right(dto.toEntity());
+//     } on DioException catch (e) {
+//       return Left(ServerFailure(e.message ?? 'Server error'));
+//     } catch (e) {
+//       return Left(ServerFailure(e.toString()));
+//     }
+//   }
+//

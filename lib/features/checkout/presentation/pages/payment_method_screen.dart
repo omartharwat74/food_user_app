@@ -88,10 +88,7 @@ class _PaymentMethodScreenState extends State<PaymentMethodScreen> {
 
                         return _PaymentCardData(
                           id: c.id,
-                          holder: l10n.sampleCardHolder,
-                          maskedNumber: '**** **** **** ${c.last4 ?? "****"}',
-                          fullNumber: c.cardNumber,
-
+                          maskedNumber: c.displayNumber,
                           expiry: '$month/$year',
                         );
                       }).toList();
@@ -117,28 +114,25 @@ class _PaymentMethodScreenState extends State<PaymentMethodScreen> {
   }
 
   Future<void> _showAddCardSheet() async {
-    final result = await _showCardFormSheet(isEdit: false);
+    final result = await _showCardFormSheet();
     if (!mounted || result == null) return;
 
     final l10n = AppLocalizations.of(context)!;
 
-    // Call Cubit to save card
-    context.read<PaymentMethodCubit>().saveCard(
+    // Feedback only after the API answers (P5).
+    final error = await context.read<PaymentMethodCubit>().saveCard(
       SaveCardParams(
         request: SaveCardRequestDto(
           cardNumber: result.cardNumber.replaceAll(' ', ''),
           expiryDate: result.expiry,
-          cvv: result.cvv,
         ),
       ),
     );
-    _showDesignSnackBar(l10n.cardAddedDesignOnly);
+    if (!mounted) return;
+    _showDesignSnackBar(error ?? l10n.cardAddedDesignOnly);
   }
 
-  Future<_CardFormResult?> _showCardFormSheet({
-    required bool isEdit,
-    _PaymentCardData? card,
-  }) {
+  Future<_CardFormResult?> _showCardFormSheet() {
     return showModalBottomSheet<_CardFormResult>(
       context: context,
       isScrollControlled: true,
@@ -146,7 +140,7 @@ class _PaymentMethodScreenState extends State<PaymentMethodScreen> {
       barrierColor: AppColors.languageModalBarrier(context),
       backgroundColor: AppColors.transparent,
       builder: (sheetContext) {
-        return _CardFormSheet(isEdit: isEdit, card: card);
+        return const _CardFormSheet();
       },
     );
   }
@@ -203,12 +197,15 @@ class _PaymentMethodScreenState extends State<PaymentMethodScreen> {
       barrierColor: AppColors.languageModalBarrier(context),
       builder: (dialogContext) {
         return _DeleteCardDialog(
-          onDelete: () {
+          onDelete: () async {
             Navigator.of(dialogContext).pop();
-            context.read<PaymentMethodCubit>().deleteCard(card.id);
-            _showDesignSnackBar(
-              AppLocalizations.of(context)!.cardDeletedDesignOnly,
-            );
+            final deletedMessage =
+                AppLocalizations.of(context)!.cardDeletedDesignOnly;
+            final error = await context
+                .read<PaymentMethodCubit>()
+                .deleteCard(card.id);
+            if (!mounted) return;
+            _showDesignSnackBar(error ?? deletedMessage);
           },
         );
       },
@@ -236,54 +233,22 @@ class _PaymentMethodScreenState extends State<PaymentMethodScreen> {
 class _PaymentCardData {
   const _PaymentCardData({
     required this.id,
-    required this.holder,
     required this.maskedNumber,
-    this.fullNumber,
-
     required this.expiry,
-
-    this.usesLocalizedSample = false,
   });
 
   final String id;
-  final String holder;
   final String maskedNumber;
-  final String? fullNumber;
-
   final String expiry;
-
-  final bool usesLocalizedSample;
-
-  _PaymentCardData copyWith({
-    String? holder,
-    String? maskedNumber,
-    String? fullNumber,
-
-    String? expiry,
-    bool? usesLocalizedSample,
-  }) {
-    return _PaymentCardData(
-      id: id,
-      holder: holder ?? this.holder,
-      maskedNumber: maskedNumber ?? this.maskedNumber,
-      fullNumber: fullNumber ?? this.fullNumber,
-
-      expiry: expiry ?? this.expiry,
-      usesLocalizedSample: usesLocalizedSample ?? this.usesLocalizedSample,
-    );
-  }
 }
 
+/// What the add-card form returns. The CVV is validated inside the form and
+/// never leaves it (D-1).
 class _CardFormResult {
-  const _CardFormResult({
-    required this.cardNumber,
-    required this.expiry,
-    required this.cvv,
-  });
+  const _CardFormResult({required this.cardNumber, required this.expiry});
 
   final String cardNumber;
   final String expiry;
-  final String cvv;
 }
 
 class _PaymentHeader extends StatelessWidget {
@@ -772,10 +737,7 @@ class _DialogButton extends StatelessWidget {
 }
 
 class _CardFormSheet extends StatefulWidget {
-  const _CardFormSheet({required this.isEdit, this.card});
-
-  final bool isEdit;
-  final _PaymentCardData? card;
+  const _CardFormSheet();
 
   @override
   State<_CardFormSheet> createState() => _CardFormSheetState();
@@ -790,13 +752,8 @@ class _CardFormSheetState extends State<_CardFormSheet> {
   void initState() {
     super.initState();
 
-    final card = widget.card;
-    final displayCardNumber = widget.isEdit
-        ? (card?.fullNumber ?? card?.maskedNumber ?? '')
-        : '';
-
-    _numberController = TextEditingController(text: displayCardNumber);
-    _expiryController = TextEditingController(text: card?.expiry ?? '');
+    _numberController = TextEditingController();
+    _expiryController = TextEditingController();
     _cvvController = TextEditingController();
   }
 
@@ -877,7 +834,7 @@ class _CardFormSheetState extends State<_CardFormSheet> {
                     end: 16,
                   ),
                   child: _SheetHeader(
-                    title: widget.isEdit ? l10n.editCardTitle : l10n.addNewCard,
+                    title: l10n.addNewCard,
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -932,7 +889,7 @@ class _CardFormSheetState extends State<_CardFormSheet> {
                 ),
                 const SizedBox(height: 20),
                 _SheetBottomBar(
-                  label: widget.isEdit ? l10n.updateCard : l10n.addCard,
+                  label: l10n.addCard,
                   bottomPadding: bottomSafe + 20,
                   onTap: () {
                     final num = _numberController.text.trim();
@@ -964,7 +921,6 @@ class _CardFormSheetState extends State<_CardFormSheet> {
                       _CardFormResult(
                         cardNumber: rawNum,
                         expiry: exp,
-                        cvv: cvv,
                       ),
                     );
                   },

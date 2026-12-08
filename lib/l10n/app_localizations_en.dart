@@ -119,7 +119,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteAccountConfirmationMessage =>
-      'Delete account flow will be connected later.';
+      'Are you sure you want to delete your account? This can\'t be undone.';
 
   @override
   String get cancel => 'Cancel';
@@ -1405,6 +1405,47 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapPickerFailedAddress => 'Unable to locate address';
 
   @override
+  String get mapPickerFailedAddressHint =>
+      'Unable to locate this address. Move the map slightly to try again.';
+
+  @override
+  String get mapPickerMyLocation => 'My location';
+
+  @override
+  String get mapPickerLoadingServiceArea => 'Loading the service area…';
+
+  @override
+  String get mapPickerNoServiceArea =>
+      'There is no service area available right now.';
+
+  @override
+  String get mapPickerServiceAreaError =>
+      'Couldn’t load the service area. Check your connection and try again.';
+
+  @override
+  String mapPickerOutsideServiceArea(String city) {
+    return 'This spot is outside the service area ($city). Delivery may not be available here.';
+  }
+
+  @override
+  String get mapPickerLocationServiceOff =>
+      'Location services are off. Turn them on to find where you are.';
+
+  @override
+  String get mapPickerPermissionDenied =>
+      'Location permission was denied. Tap \"My location\" to allow it.';
+
+  @override
+  String get mapPickerPermissionDeniedForever =>
+      'Location permission is blocked. Enable it from the app settings.';
+
+  @override
+  String get mapPickerEnableLocation => 'Turn on';
+
+  @override
+  String get mapPickerOpenSettings => 'Settings';
+
+  @override
   String get restaurantDetailsTitle => 'Restaurant details';
 
   @override
@@ -1554,7 +1595,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get currencyEgp => 'EGP';
 
   @override
-  String get applyButton => 'Apply';
+  String get applyButton => 'Add';
 
   @override
   String get cartConflictTitle => 'Cart Conflict';
@@ -1731,7 +1772,45 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addressTypeWork => 'Work';
 
   @override
-  String get addressTypeOffice => 'Office';
+  String get addressTypeOther => 'Other';
+
+  @override
+  String get addressNameLabel => 'Address name';
+
+  @override
+  String get addressNameHint => 'e.g. Mom\'s house';
+
+  @override
+  String get addressSetAsDefault => 'Make this my default address';
+
+  @override
+  String get addressDefaultBadge => 'Default';
+
+  @override
+  String get addressMakeDefault => 'Make default';
+
+  @override
+  String get addressDefaultUpdated => 'Default address updated';
+
+  @override
+  String get checkoutSelectAddressForDelivery =>
+      'Choose a delivery address so we can calculate the delivery fee.';
+
+  @override
+  String get checkoutAddressChangedReview =>
+      'The delivery fee was updated for the selected address. Please review your order.';
+
+  @override
+  String get checkoutAddressOutsideDeliveryArea =>
+      'This address is outside our delivery area. Choose another address.';
+
+  @override
+  String get checkoutAddressMissingCoordinates =>
+      'This address has no map location. Edit it or choose another address.';
+
+  @override
+  String get checkoutAddressNotFound =>
+      'This address no longer exists. Choose another address.';
 
   @override
   String get checkoutWalletPayment => 'Pay via Wallet';
@@ -1893,4 +1972,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get defaultBranchAddress => 'New Cairo, Madinaty, Al Zuhour District';
+
+  @override
+  String get deleteAccountWalletWarning =>
+      'Any balance in your wallet will be lost.';
+
+  @override
+  String deleteAccountWalletBalanceWarning(String amount) {
+    return 'Your wallet balance ($amount) will be lost.';
+  }
+
+  @override
+  String get mapPickerCheckingCoverage => 'Checking delivery coverage…';
+
+  @override
+  String mapPickerCoveredRegion(String region) {
+    return 'Delivery available — $region';
+  }
+
+  @override
+  String get mapPickerNotCovered =>
+      'We don\'t deliver to this spot yet. Move the pin inside the service area.';
+
+  @override
+  String get mapPickerCoverageCheckFailed =>
+      'Couldn\'t verify delivery coverage for this spot.';
+
+  @override
+  String get cartClearAction => 'Clear cart';
+
+  @override
+  String get cartClearTitle => 'Clear cart?';
+
+  @override
+  String get cartClearMessage =>
+      'All items will be removed from your cart. This can\'t be undone.';
 }

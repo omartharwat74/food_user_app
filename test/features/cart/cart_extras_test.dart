@@ -8,6 +8,7 @@ import 'package:food_user_app/features/cart/domain/entities/cart.dart';
 import 'package:food_user_app/features/cart/domain/entities/cart_extra_item.dart';
 import 'package:food_user_app/features/cart/domain/usecases/add_to_cart_usecase.dart';
 import 'package:food_user_app/features/cart/domain/usecases/get_cart_extras_usecase.dart';
+import 'package:food_user_app/features/cart/domain/usecases/get_cart_usecase.dart';
 import 'package:food_user_app/features/cart/presentation/cubit/cart_extras_cubit.dart';
 import 'package:food_user_app/features/cart/presentation/cubit/cart_extras_state.dart';
 import 'package:mocktail/mocktail.dart';
@@ -18,6 +19,7 @@ class MockAddToCartUseCase extends Mock implements AddToCartUseCase {}
 
 void main() {
   setUpAll(() {
+    registerFallbackValue(const GetCartParams());
     registerFallbackValue(NoParams());
     registerFallbackValue(
       const AddToCartParams(productId: '1', quantity: 1, optionValueIds: []),

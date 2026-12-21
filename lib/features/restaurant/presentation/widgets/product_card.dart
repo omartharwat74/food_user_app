@@ -16,6 +16,7 @@ class ProductCard extends StatelessWidget {
   final bool isGridMode;
   final String? storeId;
   final bool isPickupIntent;
+  final bool isStoreOpen;
 
   const ProductCard({
     super.key,
@@ -23,6 +24,7 @@ class ProductCard extends StatelessWidget {
     this.isGridMode = false,
     this.storeId,
     this.isPickupIntent = false,
+    this.isStoreOpen = true,
   });
 
   @override
@@ -45,6 +47,7 @@ class ProductCard extends StatelessWidget {
             item: item,
             storeId: item.storeId ?? storeId,
             isPickupIntent: isPickupIntent,
+            isStoreOpen: isStoreOpen,
           ),
         ),
       ),

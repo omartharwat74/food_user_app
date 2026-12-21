@@ -3907,6 +3907,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'All items will be removed from your cart. This can\'t be undone.'**
   String get cartClearMessage;
+
+  /// No description provided for @storeClosedNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Store is currently closed'**
+  String get storeClosedNow;
+
+  /// No description provided for @productUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Product is currently unavailable'**
+  String get productUnavailable;
+
+  /// No description provided for @productNotAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Product not available'**
+  String get productNotAvailable;
+
+  /// No description provided for @maxQuantityReached.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum available quantity is {max}'**
+  String maxQuantityReached(int max);
 }
 
 class _AppLocalizationsDelegate

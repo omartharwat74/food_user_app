@@ -732,5 +732,16 @@
   "mapPickerCoverageCheckFailed": "تعذر التحقق من نطاق التوصيل لهذا المكان.",
   "cartClearAction": "تفريغ السلة",
   "cartClearTitle": "تفريغ السلة؟",
-  "cartClearMessage": "سيتم حذف جميع المنتجات من سلتك، ولا يمكن التراجع عن هذا الإجراء."
+  "cartClearMessage": "سيتم حذف جميع المنتجات من سلتك، ولا يمكن التراجع عن هذا الإجراء.",
+  "storeClosedNow": "المتجر مغلق حالياً",
+  "productUnavailable": "المنتج غير متوفر حالياً",
+  "productNotAvailable": "المنتج غير متوفر",
+  "maxQuantityReached": "الحد الأقصى للكمية المتاحة هو {max}",
+  "@maxQuantityReached": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  }
 }

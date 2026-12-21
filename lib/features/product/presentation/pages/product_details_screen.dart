@@ -19,6 +19,7 @@ import 'package:food_user_app/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:food_user_app/features/auth/presentation/bloc/auth_state.dart';
 import 'package:food_user_app/core/di/injection_container.dart';
 import 'package:food_user_app/core/widgets/guest_gate_bottom_sheet.dart';
+import 'package:food_user_app/core/widgets/top_snackbar.dart';
 import 'package:food_user_app/features/cart/presentation/cubit/cart_extras_cubit.dart';
 import 'package:food_user_app/features/product/presentation/widgets/product_extras_section.dart';
 
@@ -27,12 +28,14 @@ class ProductDetailsScreen extends StatefulWidget {
     required this.item,
     this.storeId,
     this.isPickupIntent = false,
+    this.isStoreOpen = true,
     super.key,
   });
 
   final MenuItem item;
   final String? storeId;
   final bool isPickupIntent;
+  final bool isStoreOpen;
 
   @override
   State<ProductDetailsScreen> createState() => _ProductDetailsScreenState();
@@ -87,6 +90,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           orElse: () => widget.item,
         );
 
+        final bool storeOpen = widget.isStoreOpen && product.isStoreOpen;
+
         final isLoading = state.maybeWhen(
           loading: () => true,
           orElse: () => false,
@@ -130,14 +135,35 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
         final double unitPrice = calculatedBasePrice + addonsTotal;
         final double total = unitPrice * _quantity;
+        final cartForStock = context.watch<CartCubit>().state.maybeWhen(
+          loaded: (c, _, _) => c,
+          error: (c, _, _) => c,
+          orElse: () => null,
+        );
 
+        final int inCartQty = cartForStock == null
+            ? 0
+            : cartForStock.items
+            .where((i) => i.menuItemId == product.id.toString())
+            .fold<int>(0, (sum, i) => sum + i.quantity);
+
+        final int? stock = product.stockQuantity;
+
+        final int? maxQuantity = (stock != null && stock >= 0)
+            ? (stock - inCartQty < 0 ? 0 : stock - inCartQty)
+            : null;
+
+        final bool effectiveAvailable = product.available &&
+            (stock == null || stock > 0) &&
+            (maxQuantity == null || maxQuantity > 0);
         return BlocListener<CartCubit, CartState>(
           listenWhen: (previous, current) => previous != current,
           listener: (context, cartState) {
             cartState.maybeWhen(
-              loaded: (cart, promo, _) {
-                if (_isSubmittingMainItem) {
+              loaded: (cart, promo, updatingProductId) {
+                if (_isSubmittingMainItem && updatingProductId == null) {
                   _isSubmittingMainItem = false;
+                  ScaffoldMessenger.of(context).clearSnackBars();
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
@@ -161,11 +187,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               },
               error: (cart, promo, message) {
                 if (_isSubmittingMainItem) {
-                  _isSubmittingMainItem = false;
+                  setState(() => _isSubmittingMainItem = false);
                   ScaffoldMessenger.of(context).clearSnackBars();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(message), backgroundColor: Colors.red),
-                  );
+                  showTopSnackBar(context, message, isError: true);
                 }
               },
               conflict:
@@ -180,7 +204,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     notes,
                   ) {
                     if (_isSubmittingMainItem) {
-                      _isSubmittingMainItem = false;
+                      setState(() => _isSubmittingMainItem = false);
                     }
                     showDialog(
                       context: context,
@@ -670,9 +694,24 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         quantity: _quantity,
                         total: total,
                         isSubmitting: _isSubmittingMainItem,
-                        onIncrement: () => setState(() => _quantity++),
-                        onDecrement: () =>
-                            setState(() => _quantity = (_quantity - 1).clamp(0, 99)),
+                        isStoreOpen: storeOpen,
+                        isAvailable: effectiveAvailable,
+                        isIncrementEnabled: storeOpen &&
+                            effectiveAvailable &&
+                            (maxQuantity == null || _quantity < maxQuantity),
+                        onIncrement: () {
+                          if (storeOpen &&
+                              effectiveAvailable &&
+                              (maxQuantity == null || _quantity < maxQuantity)) {
+                            setState(() => _quantity++);
+                          }
+                        },
+                        onDecrement: () {
+                          if (!storeOpen || !effectiveAvailable) return;
+                          if (_quantity > 1) {
+                            setState(() => _quantity--);
+                          }
+                        },
                         onSubmit: () {
                           final authState = context.read<AuthBloc>().state;
                           if (authState is AuthGuest) {
@@ -680,6 +719,33 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                             return;
                           }
                           if (_isSubmittingMainItem) return;
+
+                          if (!storeOpen) {
+                            showTopSnackBar(
+                              context,
+                              l10n.storeClosedNow,
+                              isError: true,
+                            );
+                            return;
+                          }
+
+                          if (!effectiveAvailable) {
+                            showTopSnackBar(
+                              context,
+                              l10n.productUnavailable,
+                              isError: true,
+                            );
+                            return;
+                          }
+
+                          if (maxQuantity != null && _quantity > maxQuantity) {
+                            showTopSnackBar(
+                              context,
+                              l10n.maxQuantityReached(maxQuantity),
+                              isError: true,
+                            );
+                            return;
+                          }
 
                           final List<int> modifierIdsList = [];
                           _selectedOptions.forEach((modId, selectedIds) {
@@ -1152,6 +1218,9 @@ class _ProductBottomBar extends StatelessWidget {
     required this.onDecrement,
     required this.onSubmit,
     this.isSubmitting = false,
+    this.isIncrementEnabled = true,
+    this.isStoreOpen = true,
+    this.isAvailable = true,
   });
 
   final int quantity;
@@ -1160,13 +1229,20 @@ class _ProductBottomBar extends StatelessWidget {
   final VoidCallback onDecrement;
   final VoidCallback onSubmit;
   final bool isSubmitting;
+  final bool isIncrementEnabled;
+  final bool isStoreOpen;
+  final bool isAvailable;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final enabled = quantity > 0;
+    final enabled = quantity > 0 && isStoreOpen && isAvailable;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isButtonActive = enabled && !isSubmitting;
+
+    final labelText = !isStoreOpen
+        ? l10n.storeClosedNow
+        : (!isAvailable ? l10n.productUnavailable : l10n.productAddToCart);
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -1185,6 +1261,7 @@ class _ProductBottomBar extends StatelessWidget {
                 quantity: quantity,
                 onIncrement: onIncrement,
                 onDecrement: onDecrement,
+                isEnabled: isStoreOpen && isAvailable,  isIncrementEnabled: isIncrementEnabled,
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -1228,7 +1305,7 @@ class _ProductBottomBar extends StatelessWidget {
                             children: [
                               Expanded(
                                 child: Text(
-                                  l10n.productAddToCart,
+                                  labelText,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style:
@@ -1274,14 +1351,21 @@ class _BottomQuantityControl extends StatelessWidget {
     required this.quantity,
     required this.onIncrement,
     required this.onDecrement,
+    this.isIncrementEnabled = true,
+    this.isEnabled = true, // 👈 جديد
   });
 
   final int quantity;
   final VoidCallback onIncrement;
   final VoidCallback onDecrement;
+  final bool isIncrementEnabled;
+  final bool isEnabled; // 👈 جديد
 
   @override
   Widget build(BuildContext context) {
+    final canIncrement = isEnabled && isIncrementEnabled;
+    final canDecrement = isEnabled;
+
     return Container(
       height: 48,
       decoration: BoxDecoration(
@@ -1294,24 +1378,27 @@ class _BottomQuantityControl extends StatelessWidget {
         children: [
           GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: onIncrement,
+            onTap: canIncrement ? onIncrement : null,
             child: Container(
               width: 36,
               height: 48,
               alignment: Alignment.center,
-              child: SvgPicture.asset(
-                AppAssets.cartPlusIcon,
-                width: 20,
-                height: 20,
+              child: Opacity(
+                opacity: canIncrement ? 1.0 : 0.3,
+                child: SvgPicture.asset(
+                  AppAssets.cartPlusIcon,
+                  width: 20,
+                  height: 20,
+                ),
               ),
             ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: SizedBox(
-              width: 25,
+            child: Opacity(
+              opacity: isEnabled ? 1.0 : 0.5,
               child: Text(
-                '$quantity',
+               '$quantity',
                 textAlign: TextAlign.center,
                 style: AppTextStyles.body(context).copyWith(
                   color: AppColors.onSurface(context),
@@ -1324,17 +1411,20 @@ class _BottomQuantityControl extends StatelessWidget {
           ),
           GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: onDecrement,
+            onTap: canDecrement ? onDecrement : null,
             child: Container(
               width: 36,
               height: 48,
               alignment: Alignment.center,
-              child: SvgPicture.asset(
-                quantity <= 1
-                    ? AppAssets.cartDeleteIcon
-                    : AppAssets.cartMinusIcon,
-                width: 20,
-                height: 20,
+              child: Opacity(
+                opacity: canDecrement ? 1.0 : 0.3,
+                child: SvgPicture.asset(
+                  quantity <= 1
+                      ? AppAssets.cartDeleteIcon
+                      : AppAssets.cartMinusIcon,
+                  width: 20,
+                  height: 20,
+                ),
               ),
             ),
           ),
@@ -1343,7 +1433,6 @@ class _BottomQuantityControl extends StatelessWidget {
     );
   }
 }
-
 
 String _formatModifierTitle(BuildContext context, String rawName) {
   final l10n = AppLocalizations.of(context)!;

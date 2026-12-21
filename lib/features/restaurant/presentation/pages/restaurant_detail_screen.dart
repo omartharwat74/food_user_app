@@ -229,6 +229,8 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
                             sectionKeys: _sectionKeys,
                             isPickupIntent: widget.isPickupIntent ||
                                 (widget.restaurant?.isPickupIntent ?? false),
+                            isStoreOpen: restaurant.isAvailable &&
+                                restaurant.availability.toLowerCase() != 'closed',
                           ),
                         ),
                       ),
@@ -1226,11 +1228,13 @@ class _MenuSections extends StatelessWidget {
     required this.sections,
     required this.sectionKeys,
     this.isPickupIntent = false,
+    this.isStoreOpen = true,
   });
 
   final List<MenuCategory> sections;
   final List<GlobalKey> sectionKeys;
   final bool isPickupIntent;
+  final bool isStoreOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -1242,6 +1246,7 @@ class _MenuSections extends StatelessWidget {
             key: sectionKeys[i],
             section: sections[i],
             isPickupIntent: isPickupIntent,
+            isStoreOpen: isStoreOpen,
           ),
         ],
       ],
@@ -1253,11 +1258,13 @@ class _MenuSection extends StatelessWidget {
   const _MenuSection({
     required this.section,
     this.isPickupIntent = false,
+    this.isStoreOpen = true,
     super.key,
   });
 
   final MenuCategory section;
   final bool isPickupIntent;
+  final bool isStoreOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -1274,6 +1281,7 @@ class _MenuSection extends StatelessWidget {
         _SectionProductGrid(
           items: section.items,
           isPickupIntent: isPickupIntent,
+          isStoreOpen: isStoreOpen,
         ),
       ],
     );
@@ -1284,10 +1292,12 @@ class _SectionProductGrid extends StatelessWidget {
   const _SectionProductGrid({
     required this.items,
     this.isPickupIntent = false,
+    this.isStoreOpen = true,
   });
 
   final List<MenuItem> items;
   final bool isPickupIntent;
+  final bool isStoreOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -1304,6 +1314,7 @@ class _SectionProductGrid extends StatelessWidget {
                 child: ProductCard(
                   item: items[i],
                   isPickupIntent: isPickupIntent,
+                  isStoreOpen: isStoreOpen,
                 ),
               ),
             ),
@@ -1315,6 +1326,7 @@ class _SectionProductGrid extends StatelessWidget {
                       child: ProductCard(
                         item: items[i + 1],
                         isPickupIntent: isPickupIntent,
+                        isStoreOpen: isStoreOpen,
                       ),
                     )
                   : const SizedBox.shrink(),

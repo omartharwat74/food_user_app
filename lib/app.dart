@@ -94,8 +94,18 @@ class App extends StatelessWidget {
                   routerConfig: AppRouter.router,
                   // TEST ONLY: fixed "TEST GPS" switch (hidden in store
                   // builds). See TestLocation.
-                  builder: (context, child) =>
-                      TestLocationToggle(child: child ?? const SizedBox()),
+                  builder: (context, child) {
+                    final mediaQuery = MediaQuery.of(context);
+
+                    return MediaQuery(
+                      data: mediaQuery.copyWith(
+                        textScaler: TextScaler.noScaling,
+                      ),
+                      child: TestLocationToggle(
+                        child: child ?? const SizedBox(),
+                      ),
+                    );
+                  },
                 );
               },
             ),

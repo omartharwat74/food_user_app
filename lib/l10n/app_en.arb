@@ -752,5 +752,16 @@
   "mapPickerCoverageCheckFailed": "Couldn't verify delivery coverage for this spot.",
   "cartClearAction": "Clear cart",
   "cartClearTitle": "Clear cart?",
-  "cartClearMessage": "All items will be removed from your cart. This can't be undone."
+  "cartClearMessage": "All items will be removed from your cart. This can't be undone.",
+  "storeClosedNow": "Store is currently closed",
+  "productUnavailable": "Product is currently unavailable",
+  "productNotAvailable": "Product not available",
+  "maxQuantityReached": "Maximum available quantity is {max}",
+  "@maxQuantityReached": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  }
 }

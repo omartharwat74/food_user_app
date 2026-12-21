@@ -311,6 +311,7 @@ class AppRouter {
                         item: item,
                         storeId: storeId,
                         isPickupIntent: isPickup,
+                        isStoreOpen: item.isStoreOpen,
                       ),
                     ),
                   ),

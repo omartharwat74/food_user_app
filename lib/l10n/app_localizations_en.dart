@@ -2007,4 +2007,18 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get cartClearMessage =>
       'All items will be removed from your cart. This can\'t be undone.';
+
+  @override
+  String get storeClosedNow => 'Store is currently closed';
+
+  @override
+  String get productUnavailable => 'Product is currently unavailable';
+
+  @override
+  String get productNotAvailable => 'Product not available';
+
+  @override
+  String maxQuantityReached(int max) {
+    return 'Maximum available quantity is $max';
+  }
 }

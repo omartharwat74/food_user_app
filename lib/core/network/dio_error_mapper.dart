@@ -63,6 +63,14 @@ class DioErrorMapper {
 
   static String? _extractMessage(dynamic data) {
     if (data is Map) {
+      final code = data['code'];
+      if (code == 'INSUFFICIENT_STOCK') {
+        final available = data['available_quantity'];
+        if (available != null) {
+          return 'الكمية المتاحة من هذا المنتج هي $available فقط';
+        }
+        return 'المخزون المتاح غير كافٍ لهذا المنتج';
+      }
       final msg = data['msg'];
       if (msg is String && msg.trim().isNotEmpty) {
         return msg;

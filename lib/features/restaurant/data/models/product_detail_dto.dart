@@ -99,6 +99,11 @@ class ProductDetailDto {
           0.0,
       imageUrl: p['main_image'] as String? ?? '',
       available: p['is_available'] as bool? ?? true,
+      isStoreOpen: (p['store']?['is_open'] != false) &&
+          (p['store']?['is_closed'] != true) &&
+          (p['is_closed'] != true) &&
+          (p['is_open'] != false),
+      stockQuantity: (p['quantity'] as num?)?.toInt(),
       discountValue: discountValue,
       discountType: discountType,
       options: options,

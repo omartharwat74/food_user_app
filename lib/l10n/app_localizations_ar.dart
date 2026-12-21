@@ -1983,4 +1983,18 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get cartClearMessage =>
       'سيتم حذف جميع المنتجات من سلتك، ولا يمكن التراجع عن هذا الإجراء.';
+
+  @override
+  String get storeClosedNow => 'المتجر مغلق حالياً';
+
+  @override
+  String get productUnavailable => 'المنتج غير متوفر حالياً';
+
+  @override
+  String get productNotAvailable => 'المنتج غير متوفر';
+
+  @override
+  String maxQuantityReached(int max) {
+    return 'الحد الأقصى للكمية المتاحة هو $max';
+  }
 }

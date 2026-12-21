@@ -23,7 +23,7 @@ val mapsApiKey = localProperties.getProperty("MAPS_API_KEY") ?: ""
 android {
     namespace = "com.example.food_user_app"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

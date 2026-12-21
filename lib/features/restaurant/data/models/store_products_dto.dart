@@ -32,12 +32,38 @@ class StoreProductsDto {
     // Navigate to data.sections
     final data = json['data'];
     List<dynamic> rawSections = [];
+    bool storeOpenGlobal = true;
 
     if (data is Map<String, dynamic>) {
       final s = data['sections'];
       if (s is List) rawSections = s;
+
+      final storeIsOpen = data['is_open'];
+      final storeIsClosed = data['is_closed'];
+      final storeAvailability = data['availability'] != null
+          ? data['availability'].toString().toLowerCase()
+          : null;
+      if (storeIsOpen == false ||
+          storeIsOpen == 0 ||
+          storeIsClosed == true ||
+          storeIsClosed == 1 ||
+          storeAvailability == 'closed') {
+        storeOpenGlobal = false;
+      }
     } else if (json['sections'] is List) {
       rawSections = json['sections'] as List;
+      final storeIsOpen = json['is_open'];
+      final storeIsClosed = json['is_closed'];
+      final storeAvailability = json['availability'] != null
+          ? json['availability'].toString().toLowerCase()
+          : null;
+      if (storeIsOpen == false ||
+          storeIsOpen == 0 ||
+          storeIsClosed == true ||
+          storeIsClosed == 1 ||
+          storeAvailability == 'closed') {
+        storeOpenGlobal = false;
+      }
     }
 
     final sections = rawSections.map((rawSection) {
@@ -80,6 +106,12 @@ class StoreProductsDto {
           available: p['is_available'] == false || p['is_available'] == 0
               ? false
               : true,
+          isStoreOpen: storeOpenGlobal &&
+              (p['store']?['is_open'] != false) &&
+              (p['store']?['is_closed'] != true) &&
+              (p['is_closed'] != true) &&
+              (p['is_open'] != false),
+          stockQuantity: (p['quantity'] as num?)?.toInt(),
           discountValue: discountValue,
           discountType: discountType,
         );

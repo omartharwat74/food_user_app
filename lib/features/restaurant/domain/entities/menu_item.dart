@@ -67,6 +67,8 @@ class MenuItem extends Equatable {
   final double originalPrice;
   final String imageUrl;
   final bool available;
+  final bool isStoreOpen;
+  final int? stockQuantity;
   final double discountValue;
   final String discountType;
   final List<ProductModifier> options;
@@ -81,6 +83,8 @@ class MenuItem extends Equatable {
     required this.originalPrice,
     required this.imageUrl,
     required this.available,
+    this.isStoreOpen = true,
+    this.stockQuantity,
     this.discountValue = 0.0,
     this.discountType = '',
     this.options = const [],
@@ -97,6 +101,8 @@ class MenuItem extends Equatable {
     originalPrice,
     imageUrl,
     available,
+    isStoreOpen,
+    stockQuantity,
     discountValue,
     discountType,
     options,

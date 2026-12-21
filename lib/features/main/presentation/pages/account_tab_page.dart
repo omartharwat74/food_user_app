@@ -276,7 +276,7 @@ class _AccountProfileCard extends StatelessWidget {
                                 textAlign: isRtl ? TextAlign.right : TextAlign.left,
                                 style: AppTextStyles.caption(context).copyWith(
                                   color: AppColors.paragraph(context),
-                                  fontSize: 12,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.w400,
                                   height: 1.3,
                                 ),

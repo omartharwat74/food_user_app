@@ -22,7 +22,24 @@ class RestaurantDetailCubit extends Cubit<RestaurantDetailState> {
   /// `/api/v1/stores/show` and `/api/v1/stores/products/all` endpoints.
   Future<void> fetchStoreData(String storeId) async {
     emit(const RestaurantDetailState.loading());
+    await _loadStoreAndMenu(storeId, surfaceError: true);
+  }
 
+  /// Refreshes store details and menu silently without showing a full-screen
+  /// loading spinner when data is already loaded.
+  Future<void> refreshStoreData(String storeId) async {
+    final hasLoaded = state.maybeWhen(loaded: (_, _, _, _) => true, orElse: () => false);
+    if (!hasLoaded) {
+      await fetchStoreData(storeId);
+      return;
+    }
+    await _loadStoreAndMenu(storeId, surfaceError: false);
+  }
+
+  Future<void> _loadStoreAndMenu(
+    String storeId, {
+    required bool surfaceError,
+  }) async {
     final results = await Future.wait([
       restaurantRepository.getStoreDetails(storeId),
       menuRepository.getStoreMenu(storeId),
@@ -32,9 +49,12 @@ class RestaurantDetailCubit extends Cubit<RestaurantDetailState> {
     final storeResult = results[0] as Either<Failure, dynamic>;
     final menuResult = results[1] as Either<Failure, dynamic>;
 
-    // If store details fail, surface the error
     storeResult.fold(
-      (failure) => emit(RestaurantDetailState.error(failure.message)),
+      (failure) {
+        if (surfaceError) {
+          emit(RestaurantDetailState.error(failure.message));
+        }
+      },
       (restaurant) {
         lastLoadedRestaurant = restaurant;
         final menuCategories = menuResult.fold(

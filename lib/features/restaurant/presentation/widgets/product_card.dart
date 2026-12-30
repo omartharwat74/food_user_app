@@ -17,6 +17,7 @@ class ProductCard extends StatelessWidget {
   final String? storeId;
   final bool isPickupIntent;
   final bool isStoreOpen;
+  final String? storeAvailability;
 
   const ProductCard({
     super.key,
@@ -25,6 +26,7 @@ class ProductCard extends StatelessWidget {
     this.storeId,
     this.isPickupIntent = false,
     this.isStoreOpen = true,
+    this.storeAvailability,
   });
 
   @override
@@ -48,6 +50,7 @@ class ProductCard extends StatelessWidget {
             storeId: item.storeId ?? storeId,
             isPickupIntent: isPickupIntent,
             isStoreOpen: isStoreOpen,
+            storeAvailability: item.storeAvailability ?? storeAvailability,
           ),
         ),
       ),

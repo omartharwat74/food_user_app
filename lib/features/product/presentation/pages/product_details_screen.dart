@@ -20,6 +20,7 @@ import 'package:food_user_app/features/auth/presentation/bloc/auth_state.dart';
 import 'package:food_user_app/core/di/injection_container.dart';
 import 'package:food_user_app/core/widgets/guest_gate_bottom_sheet.dart';
 import 'package:food_user_app/core/widgets/top_snackbar.dart';
+import 'package:food_user_app/features/cart/domain/entities/cart_extra_item.dart';
 import 'package:food_user_app/features/cart/presentation/cubit/cart_extras_cubit.dart';
 import 'package:food_user_app/features/product/presentation/widgets/product_extras_section.dart';
 
@@ -29,6 +30,7 @@ class ProductDetailsScreen extends StatefulWidget {
     this.storeId,
     this.isPickupIntent = false,
     this.isStoreOpen = true,
+    this.storeAvailability,
     super.key,
   });
 
@@ -36,6 +38,7 @@ class ProductDetailsScreen extends StatefulWidget {
   final String? storeId;
   final bool isPickupIntent;
   final bool isStoreOpen;
+  final String? storeAvailability;
 
   @override
   State<ProductDetailsScreen> createState() => _ProductDetailsScreenState();
@@ -47,6 +50,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   String _notes = '';
   bool _hasInitializedDefaults = false;
   bool _isSubmittingMainItem = false;
+  bool _awaitingClearBeforeAdd = false;
+  final Map<int, int> _selectedExtras = {};
+  final Map<int, CartExtraItem> _selectedExtraItems = {};
+  final List<MapEntry<int, int>> _pendingExtrasToAdd = [];
+  int? _inFlightExtraProductId;
   CartExtrasCubit? _cartExtrasCubit;
 
   @override
@@ -90,7 +98,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           orElse: () => widget.item,
         );
 
-        final bool storeOpen = widget.isStoreOpen && product.isStoreOpen;
+        final storeAvail =
+            (widget.storeAvailability != null &&
+                widget.storeAvailability!.isNotEmpty)
+            ? widget.storeAvailability!
+            : (product.storeAvailability ?? '');
+        final bool isBusy = storeAvail.toLowerCase() == 'busy';
+        final bool storeOpen = (widget.isStoreOpen && product.isStoreOpen) || isBusy;
 
         final isLoading = state.maybeWhen(
           loading: () => true,
@@ -133,13 +147,31 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           }
         }
 
+        double extrasTotal = 0.0;
+        _selectedExtras.forEach((id, qty) {
+          final extra = _selectedExtraItems[id];
+          if (extra != null && qty > 0) {
+            extrasTotal += extra.priceAfterDiscount * qty;
+          }
+        });
+
         final double unitPrice = calculatedBasePrice + addonsTotal;
-        final double total = unitPrice * _quantity;
+        final double total = (unitPrice * _quantity) + extrasTotal;
         final cartForStock = context.watch<CartCubit>().state.maybeWhen(
           loaded: (c, _, _) => c,
           error: (c, _, _) => c,
           orElse: () => null,
         );
+
+        final Map<int, int> cartQuantities = {};
+        if (cartForStock != null) {
+          for (final ci in cartForStock.items) {
+            final id = ci.productId ?? int.tryParse(ci.menuItemId);
+            if (id != null) {
+              cartQuantities[id] = (cartQuantities[id] ?? 0) + ci.quantity;
+            }
+          }
+        }
 
         final int inCartQty = cartForStock == null
             ? 0
@@ -162,7 +194,32 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             cartState.maybeWhen(
               loaded: (cart, promo, updatingProductId) {
                 if (_isSubmittingMainItem && updatingProductId == null) {
+                  if (_awaitingClearBeforeAdd && cart.items.isEmpty) {
+                    _awaitingClearBeforeAdd = false;
+                    return;
+                  }
+
+                  if (_inFlightExtraProductId != null) {
+                    final completedId = _inFlightExtraProductId!;
+                    _inFlightExtraProductId = null;
+                    _selectedExtras.remove(completedId);
+                    _selectedExtraItems.remove(completedId);
+                  }
+
+                  if (_pendingExtrasToAdd.isNotEmpty) {
+                    final nextExtra = _pendingExtrasToAdd.removeAt(0);
+                    _inFlightExtraProductId = nextExtra.key;
+                    context.read<CartCubit>().addItem(
+                      productId: nextExtra.key.toString(),
+                      quantity: nextExtra.value,
+                      optionValueIds: const [],
+                      isPickupIntent: widget.isPickupIntent,
+                    );
+                    return;
+                  }
+
                   _isSubmittingMainItem = false;
+                  _awaitingClearBeforeAdd = false;
                   ScaffoldMessenger.of(context).clearSnackBars();
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
@@ -187,6 +244,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               },
               error: (cart, promo, message) {
                 if (_isSubmittingMainItem) {
+                  _pendingExtrasToAdd.clear();
+                  _inFlightExtraProductId = null;
+                  _awaitingClearBeforeAdd = false;
                   setState(() => _isSubmittingMainItem = false);
                   ScaffoldMessenger.of(context).clearSnackBars();
                   showTopSnackBar(context, message, isError: true);
@@ -204,6 +264,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     notes,
                   ) {
                     if (_isSubmittingMainItem) {
+                      _awaitingClearBeforeAdd = false;
+                      _inFlightExtraProductId = null;
                       setState(() => _isSubmittingMainItem = false);
                     }
                     showDialog(
@@ -244,7 +306,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                 children: [
                                   Expanded(
                                     child: OutlinedButton(
-                                      onPressed: () => Navigator.pop(ctx),
+                                      onPressed: () {
+                                        _pendingExtrasToAdd.clear();
+                                        _inFlightExtraProductId = null;
+                                        _awaitingClearBeforeAdd = false;
+                                        Navigator.pop(ctx);
+                                      },
                                       style: OutlinedButton.styleFrom(
                                         minimumSize: const Size.fromHeight(48),
                                         side: BorderSide(
@@ -269,6 +336,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                     child: ElevatedButton(
                                       onPressed: () {
                                         Navigator.pop(ctx);
+                                        _awaitingClearBeforeAdd = true;
+                                        _inFlightExtraProductId = null;
+                                        setState(
+                                          () => _isSubmittingMainItem = true,
+                                        );
                                         context
                                             .read<CartCubit>()
                                             .clearAndAddToCart(
@@ -279,6 +351,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                               quantity: quantity,
                                               selectedModifiers: modifiers,
                                               notes: notes,
+                                              isPickupIntent:
+                                                  widget.isPickupIntent,
                                             );
                                       },
                                       style: ElevatedButton.styleFrom(
@@ -684,7 +758,22 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         ],
                       ),
                     ),
-                              const ProductExtrasSection(),
+                              ProductExtrasSection(
+                                selectedQuantities: _selectedExtras,
+                                cartQuantities: cartQuantities,
+                                enabled: !_isSubmittingMainItem,
+                                onQuantityChanged: (item, nextQty) {
+                                  setState(() {
+                                    if (nextQty <= 0) {
+                                      _selectedExtras.remove(item.id);
+                                      _selectedExtraItems.remove(item.id);
+                                    } else {
+                                      _selectedExtras[item.id] = nextQty;
+                                      _selectedExtraItems[item.id] = item;
+                                    }
+                                  });
+                                },
+                              ),
                               const SizedBox(height: 16),
                             ],
                           ),
@@ -696,6 +785,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         isSubmitting: _isSubmittingMainItem,
                         isStoreOpen: storeOpen,
                         isAvailable: effectiveAvailable,
+                        storeAvailability: storeAvail,
                         isIncrementEnabled: storeOpen &&
                             effectiveAvailable &&
                             (maxQuantity == null || _quantity < maxQuantity),
@@ -720,7 +810,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                           }
                           if (_isSubmittingMainItem) return;
 
-                          if (!storeOpen) {
+                          final isBusy = storeAvail.toLowerCase() == 'busy';
+                          if (!storeOpen && !isBusy) {
                             showTopSnackBar(
                               context,
                               l10n.storeClosedNow,
@@ -757,6 +848,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                             }
                           });
 
+                          _pendingExtrasToAdd
+                            ..clear()
+                            ..addAll(
+                              _selectedExtras.entries.where((e) => e.value > 0),
+                            );
+                          _inFlightExtraProductId = null;
+                          _awaitingClearBeforeAdd = false;
                           setState(() => _isSubmittingMainItem = true);
                           context.read<CartCubit>().addItem(
                             productId: product.id.toString(),
@@ -1221,6 +1319,7 @@ class _ProductBottomBar extends StatelessWidget {
     this.isIncrementEnabled = true,
     this.isStoreOpen = true,
     this.isAvailable = true,
+    this.storeAvailability,
   });
 
   final int quantity;
@@ -1232,17 +1331,21 @@ class _ProductBottomBar extends StatelessWidget {
   final bool isIncrementEnabled;
   final bool isStoreOpen;
   final bool isAvailable;
+  final String? storeAvailability;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final enabled = quantity > 0 && isStoreOpen && isAvailable;
+    final isBusy = storeAvailability?.toLowerCase() == 'busy';
+    final enabled = quantity > 0 && (isStoreOpen || isBusy) && isAvailable;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isButtonActive = enabled && !isSubmitting;
 
-    final labelText = !isStoreOpen
-        ? l10n.storeClosedNow
-        : (!isAvailable ? l10n.productUnavailable : l10n.productAddToCart);
+    final labelText = isBusy
+        ? (Localizations.localeOf(context).languageCode == 'ar' ? 'المتجر مشغول حالياً' : 'Store is busy now')
+        : (!isStoreOpen
+            ? l10n.storeClosedNow
+            : (!isAvailable ? l10n.productUnavailable : l10n.productAddToCart));
 
     return DecoratedBox(
       decoration: BoxDecoration(

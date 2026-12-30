@@ -2,12 +2,9 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:food_user_app/features/cart/domain/entities/cart.dart';
 import 'package:food_user_app/features/cart/domain/entities/cart_extra_item.dart';
-import 'package:food_user_app/features/cart/presentation/cubit/cart_cubit.dart';
 import 'package:food_user_app/features/cart/presentation/cubit/cart_extras_cubit.dart';
 import 'package:food_user_app/features/cart/presentation/cubit/cart_extras_state.dart';
-import 'package:food_user_app/features/cart/presentation/cubit/cart_state.dart';
 import 'package:food_user_app/features/product/presentation/widgets/product_extras_section.dart';
 import 'package:food_user_app/l10n/app_localizations.dart';
 import 'package:mocktail/mocktail.dart';
@@ -15,24 +12,11 @@ import 'package:mocktail/mocktail.dart';
 class MockCartExtrasCubit extends MockCubit<CartExtrasState>
     implements CartExtrasCubit {}
 
-class MockCartCubit extends MockCubit<CartState> implements CartCubit {}
-
-class FakeCartExtraItem extends Fake implements CartExtraItem {}
-
 void main() {
-  setUpAll(() {
-    registerFallbackValue(FakeCartExtraItem());
-  });
-
   late MockCartExtrasCubit mockCartExtrasCubit;
-  late MockCartCubit mockCartCubit;
 
   setUp(() {
     mockCartExtrasCubit = MockCartExtrasCubit();
-    mockCartCubit = MockCartCubit();
-    when(() => mockCartCubit.state).thenReturn(
-      const CartState.loaded(cart: Cart.empty()),
-    );
   });
 
   Widget buildTestableWidget(Widget child) {
@@ -41,11 +25,8 @@ void main() {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
-        body: MultiBlocProvider(
-          providers: [
-            BlocProvider<CartExtrasCubit>.value(value: mockCartExtrasCubit),
-            BlocProvider<CartCubit>.value(value: mockCartCubit),
-          ],
+        body: BlocProvider<CartExtrasCubit>.value(
+          value: mockCartExtrasCubit,
           child: child,
         ),
       ),
@@ -59,7 +40,12 @@ void main() {
       );
 
       await tester.pumpWidget(
-        buildTestableWidget(const ProductExtrasSection()),
+        buildTestableWidget(
+          ProductExtrasSection(
+            selectedQuantities: const {},
+            onQuantityChanged: (_, _) {},
+          ),
+        ),
       );
       await tester.pump();
 
@@ -89,7 +75,12 @@ void main() {
       );
 
       await tester.pumpWidget(
-        buildTestableWidget(const ProductExtrasSection()),
+        buildTestableWidget(
+          ProductExtrasSection(
+            selectedQuantities: const {},
+            onQuantityChanged: (_, _) {},
+          ),
+        ),
       );
       await tester.pump();
 
@@ -114,12 +105,17 @@ void main() {
       );
 
       await tester.pumpWidget(
-        buildTestableWidget(const ProductExtrasSection()),
+        buildTestableWidget(
+          ProductExtrasSection(
+            selectedQuantities: const {},
+            onQuantityChanged: (_, _) {},
+          ),
+        ),
       );
       await tester.pump();
 
-      // Find the Container used as the add button inside the card's Stack
-      final buttonContainers = tester.widgetList<Container>(find.byType(Container)).where((container) {
+      final buttonContainers =
+          tester.widgetList<Container>(find.byType(Container)).where((container) {
         final constraints = container.constraints;
         return constraints?.minWidth == 28 && constraints?.minHeight == 28;
       });
@@ -132,13 +128,14 @@ void main() {
       expect(decoration.borderRadius, equals(BorderRadius.circular(4)));
     });
 
-    testWidgets('tapping add button increments quantity optimistically and calls CartCubit.addItem after debounce', (tester) async {
+    testWidgets('tapping add, increment and decrement updates local selection via callback', (tester) async {
       const items = [
         CartExtraItem(
           id: 1,
           name: 'مياه معدنية',
           basePrice: 15.0,
           priceAfterDiscount: 10.0,
+          stockQuantity: 2,
         ),
       ];
 
@@ -146,35 +143,107 @@ void main() {
         const CartExtrasState(items: items),
       );
 
-      when(
-        () => mockCartCubit.addItem(
-          productId: any(named: 'productId'),
-          quantity: any(named: 'quantity'),
-          optionValueIds: any(named: 'optionValueIds'),
-        ),
-      ).thenAnswer((_) async {});
+      final Map<int, int> selected = {};
 
       await tester.pumpWidget(
-        buildTestableWidget(const ProductExtrasSection()),
+        StatefulBuilder(
+          builder: (context, setState) {
+            return buildTestableWidget(
+              ProductExtrasSection(
+                selectedQuantities: selected,
+                onQuantityChanged: (item, qty) {
+                  setState(() {
+                    if (qty <= 0) {
+                      selected.remove(item.id);
+                    } else {
+                      selected[item.id] = qty;
+                    }
+                  });
+                },
+              ),
+            );
+          },
+        ),
       );
       await tester.pump();
 
-      final button = find.byKey(const ValueKey('extra_add_1'));
-      await tester.tap(button);
+      // Add -> 1
+      await tester.tap(find.byKey(const ValueKey('extra_add_1')));
       await tester.pump();
-
-      // Shows quantity 1 optimistically
+      expect(selected[1], 1);
       expect(find.text('1'), findsOneWidget);
 
-      await tester.pump(const Duration(milliseconds: 600));
+      // Increment -> 2 (max stock)
+      await tester.tap(find.byKey(const ValueKey('extra_increment_1')));
+      await tester.pump();
+      expect(selected[1], 2);
+      expect(find.text('2'), findsOneWidget);
 
-      verify(
-        () => mockCartCubit.addItem(
-          productId: '1',
-          quantity: 1,
-          optionValueIds: [],
+      // Increment again -> capped at stock 2
+      await tester.tap(find.byKey(const ValueKey('extra_increment_1')));
+      await tester.pump();
+      expect(selected[1], 2);
+
+      // Decrement -> 1
+      await tester.tap(find.byKey(const ValueKey('extra_decrement_1')));
+      await tester.pump();
+      expect(selected[1], 1);
+
+      // Decrement -> removed
+      await tester.tap(find.byKey(const ValueKey('extra_decrement_1')));
+      await tester.pump();
+      expect(selected.containsKey(1), isFalse);
+      expect(find.byKey(const ValueKey('extra_add_1')), findsOneWidget);
+    });
+
+    testWidgets('respects quantities already in cart when enforcing stock limit', (tester) async {
+      const items = [
+        CartExtraItem(
+          id: 5,
+          name: 'كولا كانز',
+          basePrice: 20.0,
+          priceAfterDiscount: 20.0,
+          stockQuantity: 3,
         ),
-      ).called(1);
+      ];
+
+      when(() => mockCartExtrasCubit.state).thenReturn(
+        const CartExtrasState(items: items),
+      );
+
+      final Map<int, int> selected = {};
+
+      await tester.pumpWidget(
+        StatefulBuilder(
+          builder: (context, setState) {
+            return buildTestableWidget(
+              ProductExtrasSection(
+                selectedQuantities: selected,
+                cartQuantities: const {5: 2},
+                onQuantityChanged: (item, qty) {
+                  setState(() {
+                    if (qty <= 0) {
+                      selected.remove(item.id);
+                    } else {
+                      selected[item.id] = qty;
+                    }
+                  });
+                },
+              ),
+            );
+          },
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byKey(const ValueKey('extra_add_5')));
+      await tester.pump();
+      expect(selected[5], 1);
+
+      // Remaining stock is 3 - 2 = 1, so cannot increment to 2
+      await tester.tap(find.byKey(const ValueKey('extra_increment_5')));
+      await tester.pump();
+      expect(selected[5], 1);
     });
   });
 }

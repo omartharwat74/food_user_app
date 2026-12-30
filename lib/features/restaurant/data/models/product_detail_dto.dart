@@ -99,7 +99,11 @@ class ProductDetailDto {
           0.0,
       imageUrl: p['main_image'] as String? ?? '',
       available: p['is_available'] as bool? ?? true,
-      isStoreOpen: (p['store']?['is_open'] != false) &&
+      storeAvailability: p['store']?['availability']?.toString().toLowerCase() ??
+          p['availability']?.toString().toLowerCase() ??
+          (p['store']?['is_closed'] == true ? 'closed' : 'open'),
+      isStoreOpen: (p['store']?['availability']?.toString().toLowerCase() != 'closed') &&
+          (p['store']?['is_open'] != false) &&
           (p['store']?['is_closed'] != true) &&
           (p['is_closed'] != true) &&
           (p['is_open'] != false),

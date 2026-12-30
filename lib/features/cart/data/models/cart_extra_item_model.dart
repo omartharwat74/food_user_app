@@ -24,6 +24,7 @@ class CartExtraItemModel extends CartExtraItem {
     required super.priceAfterDiscount,
     super.offer,
     super.menuCategory,
+    super.stockQuantity,
   });
 
   factory CartExtraItemModel.fromJson(Map<String, dynamic> json) {
@@ -54,6 +55,9 @@ class CartExtraItemModel extends CartExtraItem {
         ? _asDouble(json['price_after_discount'])
         : base;
 
+    final stock = json['stock_quantity'] ?? json['quantity'] ?? json['max_quantity'];
+    final stockQuantity = stock != null ? _asInt(stock) : null;
+
     return CartExtraItemModel(
       id: _asInt(json['id']),
       name: json['name']?.toString() ?? '',
@@ -63,6 +67,7 @@ class CartExtraItemModel extends CartExtraItem {
       priceAfterDiscount: after,
       offer: offer,
       menuCategory: menuCategory,
+      stockQuantity: stockQuantity,
     );
   }
 }

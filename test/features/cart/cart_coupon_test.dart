@@ -105,6 +105,40 @@ void main() {
       expect(dto.code, 'INVALID');
       expect(dto.message, 'الكوبون غير صالح');
     });
+
+    test('prefers items_subtotal over items_total and parses stacked discounts', () {
+      final json = {
+        'status': 200,
+        'msg': 'تم التحقق من الكوبون بنجاح',
+        'data': {
+          'summary': {
+            'items_subtotal': 300,
+            'items_total': 225,
+            'offer_discount': 75,
+            'coupon_discount': 11.25,
+            'delivery': 30,
+            'tax': 22.50,
+            'total': 266.25,
+          },
+          'coupon': {
+            'id': 2,
+            'code': 'EKWFCQ7N',
+            'type': 'percent',
+            'value': 5,
+          },
+        },
+      };
+
+      final dto = CartCouponResponseDto.fromJson(json, defaultCode: 'EKWFCQ7N');
+      expect(dto.subtotal, 300.0);
+      expect(dto.offerDiscount, 75.0);
+      expect(dto.couponDiscount, 11.25);
+      expect(dto.discountAmount, 11.25);
+      expect(dto.deliveryFee, 30.0);
+      expect(dto.tax, 22.50);
+      expect(dto.total, 266.25);
+      expect(dto.code, 'EKWFCQ7N');
+    });
   });
 
   group('CartRemoteDataSourceImpl.applyCoupon', () {
@@ -410,9 +444,254 @@ void main() {
         orElse: () => fail('State should be CartError'),
       );
     });
+
+    test('stacks offerDiscount and couponDiscount without losing item discount', () async {
+      const discountedCart = Cart(
+        id: 'c1',
+        items: [testItem],
+        subtotal: 300.0,
+        deliveryFee: 30.0,
+        tax: 22.50,
+        offerDiscount: 75.0,
+        couponDiscount: 0.0,
+        discount: 75.0,
+        total: 277.50,
+      );
+
+      when(() => mockGetCart(any())).thenAnswer(
+        (_) async => const Right(discountedCart),
+      );
+      await cubit.loadCart();
+
+      const couponDto = CartCouponResponseDto(
+        discountAmount: 11.25,
+        offerDiscount: 75.0,
+        couponDiscount: 11.25,
+        total: 266.25,
+        subtotal: 300.0,
+        deliveryFee: 30.0,
+        tax: 22.50,
+        code: 'EKWFCQ7N',
+      );
+
+      when(() => mockApplyPromo(any())).thenAnswer(
+        (_) async => const Right(couponDto),
+      );
+
+      final success = await cubit.applyPromoCode(
+        'EKWFCQ7N',
+        selfPickup: false,
+        addressId: 1,
+      );
+
+      expect(success, isTrue);
+
+      cubit.state.maybeWhen(
+        loaded: (cart, promo, updatingId) {
+          expect(cart.subtotal, 300.0);
+          expect(cart.offerDiscount, 75.0);
+          expect(cart.couponDiscount, 11.25);
+          expect(cart.discount, 86.25);
+          expect(cart.total, 266.25);
+          expect(cart.couponCode, 'EKWFCQ7N');
+          expect(promo?.code, 'EKWFCQ7N');
+          expect(promo?.discountAmount, 11.25);
+        },
+        orElse: () => fail('State should be CartLoaded'),
+      );
+    });
+
+    test('persists and re-applies coupon when loadCart runs after navigation', () async {
+      await cubit.loadCart();
+
+      const couponDto = CartCouponResponseDto(
+        discountAmount: 20.0,
+        couponDiscount: 20.0,
+        total: 100.0,
+        subtotal: 100.0,
+        deliveryFee: 15.0,
+        tax: 5.0,
+        code: 'EKWFCQ7N',
+      );
+
+      when(() => mockApplyPromo(any())).thenAnswer(
+        (_) async => const Right(couponDto),
+      );
+
+      final success = await cubit.applyPromoCode(
+        'EKWFCQ7N',
+        selfPickup: false,
+        addressId: 1,
+      );
+      expect(success, isTrue);
+
+      // Simulate returning to CartScreen: GET /cart returns un-discounted cart
+      await cubit.loadCart(addressId: 1);
+
+      cubit.state.maybeWhen(
+        loaded: (cart, promo, updatingId) {
+          expect(promo?.code, 'EKWFCQ7N');
+          expect(cart.couponCode, 'EKWFCQ7N');
+          expect(cart.couponDiscount, 20.0);
+          expect(cart.total, 100.0);
+          expect(updatingId, isNull);
+        },
+        orElse: () => fail('State should be CartLoaded with preserved promo'),
+      );
+
+      verify(() => mockApplyPromo(any())).called(2);
+    });
+
+    test('drops persisted coupon cleanly if re-apply fails on loadCart', () async {
+      await cubit.loadCart();
+
+      const couponDto = CartCouponResponseDto(
+        discountAmount: 20.0,
+        couponDiscount: 20.0,
+        total: 100.0,
+        subtotal: 100.0,
+        deliveryFee: 15.0,
+        tax: 5.0,
+        code: 'EKWFCQ7N',
+      );
+
+      when(() => mockApplyPromo(any())).thenAnswer(
+        (_) async => const Right(couponDto),
+      );
+      await cubit.applyPromoCode('EKWFCQ7N', selfPickup: false, addressId: 1);
+
+      when(() => mockApplyPromo(any())).thenAnswer(
+        (_) async => const Left(ServerFailure('الكوبون غير صالح')),
+      );
+
+      await cubit.loadCart(addressId: 1);
+
+      cubit.state.maybeWhen(
+        loaded: (cart, promo, updatingId) {
+          expect(promo, isNull);
+          expect(cart.couponCode, isNull);
+          expect(cart.total, 120.0);
+        },
+        orElse: () => fail('State should be CartLoaded without promo'),
+      );
+    });
+
+    test('removePromoCode clears coupon and restores pre-coupon total', () async {
+      const discountedCart = Cart(
+        id: 'c1',
+        items: [testItem],
+        subtotal: 300.0,
+        deliveryFee: 30.0,
+        tax: 22.50,
+        offerDiscount: 75.0,
+        couponDiscount: 0.0,
+        discount: 75.0,
+        total: 277.50,
+      );
+
+      when(() => mockGetCart(any())).thenAnswer(
+        (_) async => const Right(discountedCart),
+      );
+      await cubit.loadCart();
+
+      const couponDto = CartCouponResponseDto(
+        discountAmount: 11.25,
+        offerDiscount: 75.0,
+        couponDiscount: 11.25,
+        total: 266.25,
+        subtotal: 300.0,
+        deliveryFee: 30.0,
+        tax: 22.50,
+        code: 'EKWFCQ7N',
+      );
+      when(() => mockApplyPromo(any())).thenAnswer(
+        (_) async => const Right(couponDto),
+      );
+      await cubit.applyPromoCode('EKWFCQ7N', selfPickup: false, addressId: 1);
+
+      cubit.removePromoCode();
+
+      cubit.state.maybeWhen(
+        loaded: (cart, promo, updatingId) {
+          expect(promo, isNull);
+          expect(cart.couponCode, isNull);
+          expect(cart.couponDiscount, 0.0);
+          expect(cart.offerDiscount, 75.0);
+          expect(cart.discount, 75.0);
+          expect(cart.total, 277.50);
+        },
+        orElse: () => fail('State should be CartLoaded after removing promo'),
+      );
+    });
   });
 
   group('CartSummary Delivery Mode and Coupon UI', () {
+    testWidgets('renders both offerDiscount and couponDiscount rows when stacked', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('ar'),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: CartSummary(
+                subtotal: 300,
+                delivery: 30,
+                tax: 22.5,
+                offerDiscount: 75,
+                couponDiscount: 11.25,
+                discount: 86.25,
+                total: 266.25,
+                onCheckout: () {},
+                onAddMore: () {},
+                isSelfPickup: false,
+                appliedPromoCode: 'EKWFCQ7N',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('خصم العرض'), findsOneWidget);
+      expect(find.text('خصم الكوبون'), findsOneWidget);
+      expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+    });
+
+    testWidgets('shows remove (X) button when coupon is applied and calls onRemovePromo', (tester) async {
+      var removed = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('ar'),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: CartSummary(
+                subtotal: 100,
+                delivery: 15,
+                tax: 5,
+                couponDiscount: 20,
+                discount: 20,
+                total: 100,
+                onCheckout: () {},
+                onAddMore: () {},
+                isSelfPickup: false,
+                appliedPromoCode: 'EKWFCQ7N',
+                onRemovePromo: () => removed = true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final closeIcon = find.byIcon(Icons.close_rounded);
+      expect(closeIcon, findsOneWidget);
+      await tester.tap(closeIcon);
+      await tester.pump();
+      expect(removed, isTrue);
+    });
     testWidgets('renders delivery by default without mode selector', (tester) async {
       await tester.pumpWidget(
         MaterialApp(

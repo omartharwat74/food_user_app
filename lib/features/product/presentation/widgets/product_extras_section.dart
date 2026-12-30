@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -9,17 +7,32 @@ import 'package:food_user_app/core/theme/app_colors.dart';
 import 'package:food_user_app/core/theme/text_styles.dart';
 import 'package:food_user_app/core/utils/extensions/context_ext.dart';
 import 'package:food_user_app/core/utils/price_extension.dart';
-import 'package:food_user_app/features/cart/domain/entities/cart.dart';
 import 'package:food_user_app/features/cart/domain/entities/cart_extra_item.dart';
-import 'package:food_user_app/features/cart/domain/entities/cart_item.dart';
-import 'package:food_user_app/features/cart/presentation/cubit/cart_cubit.dart';
-import 'package:food_user_app/features/cart/presentation/cubit/cart_state.dart';
 import 'package:food_user_app/features/cart/presentation/cubit/cart_extras_cubit.dart';
 import 'package:food_user_app/features/cart/presentation/cubit/cart_extras_state.dart';
 import 'package:food_user_app/l10n/app_localizations.dart';
 
 class ProductExtrasSection extends StatelessWidget {
-  const ProductExtrasSection({super.key});
+  const ProductExtrasSection({
+    super.key,
+    required this.selectedQuantities,
+    required this.onQuantityChanged,
+    this.cartQuantities = const {},
+    this.enabled = true,
+  });
+
+  /// Locally selected extra quantities keyed by `CartExtraItem.id`.
+  final Map<int, int> selectedQuantities;
+
+  /// Called whenever the user increments or decrements an extra item.
+  final void Function(CartExtraItem item, int quantity) onQuantityChanged;
+
+  /// Quantities already present in the cart per product id, used to cap
+  /// selectable quantity against `item.stockQuantity`.
+  final Map<int, int> cartQuantities;
+
+  /// Whether the controls accept interaction.
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -76,9 +89,21 @@ class ProductExtrasSection extends StatelessWidget {
                   separatorBuilder: (_, _) => const SizedBox(width: 12),
                   itemBuilder: (context, index) {
                     final item = state.items[index];
+                    final selectedQty = selectedQuantities[item.id] ?? 0;
+                    final inCartQty = cartQuantities[item.id] ?? 0;
+                    final int? maxSelectable = item.stockQuantity != null
+                        ? (item.stockQuantity! - inCartQty)
+                            .clamp(0, item.stockQuantity!)
+                            .toInt()
+                        : null;
+
                     return _ProductExtraCard(
                       key: ValueKey(item.id),
                       item: item,
+                      quantity: selectedQty,
+                      maxSelectable: maxSelectable,
+                      enabled: enabled,
+                      onChanged: (nextQty) => onQuantityChanged(item, nextQty),
                     );
                   },
                 ),
@@ -91,180 +116,39 @@ class ProductExtrasSection extends StatelessWidget {
   }
 }
 
-class _ProductExtraCard extends StatefulWidget {
+class _ProductExtraCard extends StatelessWidget {
   const _ProductExtraCard({
     super.key,
     required this.item,
+    required this.quantity,
+    required this.maxSelectable,
+    required this.enabled,
+    required this.onChanged,
   });
 
   final CartExtraItem item;
+  final int quantity;
+  final int? maxSelectable;
+  final bool enabled;
+  final ValueChanged<int> onChanged;
 
-  @override
-  State<_ProductExtraCard> createState() => _ProductExtraCardState();
-}
-
-class _ProductExtraCardState extends State<_ProductExtraCard> {
-  int? _optimisticQuantity;
-  Timer? _debounceTimer;
-  bool _isSyncing = false;
-  late CartCubit _cartCubit;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _cartCubit = context.read<CartCubit>();
-  }
-
-  @override
-  void dispose() {
-    if (_debounceTimer?.isActive == true && _optimisticQuantity != null) {
-      _debounceTimer?.cancel();
-      _syncPending(_optimisticQuantity!);
-    } else {
-      _debounceTimer?.cancel();
-    }
-    super.dispose();
-  }
-
-  CartItem? _findCartItem(Cart? cart) {
-    if (cart == null) return null;
-    for (final ci in cart.items) {
-      if (ci.productId == widget.item.id ||
-          ci.menuItemId == widget.item.id.toString()) {
-        return ci;
-      }
-    }
-    return null;
-  }
-
-  void _onIncrement(int currentQuantity) {
-    final nextQuantity = (_optimisticQuantity ?? currentQuantity) + 1;
-    setState(() {
-      _optimisticQuantity = nextQuantity;
-    });
-    _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(milliseconds: 350), _triggerSync);
-  }
-
-  void _onDecrement(int currentQuantity) {
-    final current = _optimisticQuantity ?? currentQuantity;
-    if (current <= 0) return;
-    final nextQuantity = current - 1;
-    setState(() {
-      _optimisticQuantity = nextQuantity;
-    });
-    _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(milliseconds: 350), _triggerSync);
-  }
-
-  Future<void> _triggerSync() async {
-    if (!mounted) return;
-    if (_isSyncing) {
-      _debounceTimer?.cancel();
-      _debounceTimer = Timer(const Duration(milliseconds: 150), _triggerSync);
+  void _onIncrement() {
+    if (!enabled) return;
+    if (maxSelectable != null && quantity >= maxSelectable!) {
       return;
     }
-
-    final target = _optimisticQuantity;
-    if (target == null) return;
-
-    final currentCart = _cartCubit.state.maybeWhen(
-      loaded: (c, _, _) => c,
-      orElse: () => null,
-    );
-    final cartItem = _findCartItem(currentCart);
-    final serverQty = cartItem?.quantity ?? 0;
-
-    if (target == serverQty) {
-      if (mounted && (_debounceTimer == null || !_debounceTimer!.isActive)) {
-        setState(() => _optimisticQuantity = null);
-      }
-      return;
-    }
-
-    _isSyncing = true;
-    try {
-      if (target == 0) {
-        if (cartItem != null) {
-          await _cartCubit.updateItemQuantity(
-            cartItem.id,
-            0,
-            productId: widget.item.id,
-          );
-        }
-      } else if (cartItem != null) {
-        await _cartCubit.updateItemQuantity(
-          cartItem.id,
-          target,
-          productId: widget.item.id,
-        );
-      } else {
-        await _cartCubit.addItem(
-          productId: widget.item.id.toString(),
-          quantity: target,
-          optionValueIds: const [],
-        );
-      }
-    } catch (_) {
-      // Cart errors handled by CartCubit
-    } finally {
-      _isSyncing = false;
-      if (mounted) {
-        if (_debounceTimer == null || !_debounceTimer!.isActive) {
-          setState(() {
-            _optimisticQuantity = null;
-          });
-        }
-      }
-    }
+    onChanged(quantity + 1);
   }
 
-  void _syncPending(int targetQuantity) {
-    try {
-      final currentCart = _cartCubit.state.maybeWhen(
-        loaded: (c, _, _) => c,
-        orElse: () => null,
-      );
-      final cartItem = _findCartItem(currentCart);
-      final serverQty = cartItem?.quantity ?? 0;
-      if (targetQuantity == serverQty) return;
-
-      if (targetQuantity == 0) {
-        if (cartItem != null) {
-          _cartCubit.updateItemQuantity(
-            cartItem.id,
-            0,
-            productId: widget.item.id,
-          );
-        }
-      } else if (cartItem != null) {
-        _cartCubit.updateItemQuantity(
-          cartItem.id,
-          targetQuantity,
-          productId: widget.item.id,
-        );
-      } else {
-        _cartCubit.addItem(
-          productId: widget.item.id.toString(),
-          quantity: targetQuantity,
-          optionValueIds: const [],
-        );
-      }
-    } catch (_) {}
+  void _onDecrement() {
+    if (!enabled || quantity <= 0) return;
+    onChanged(quantity - 1);
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final image = widget.item.mainImage?.trim() ?? '';
-
-    final cart = context.watch<CartCubit>().state.maybeWhen(
-      loaded: (c, _, _) => c,
-      orElse: () => null,
-    );
-    final cartItem = _findCartItem(cart);
-    final serverQuantity = cartItem?.quantity ?? 0;
-    final displayQuantity = _optimisticQuantity ?? serverQuantity;
+    final image = item.mainImage?.trim() ?? '';
 
     return Container(
       width: 134,
@@ -306,9 +190,9 @@ class _ProductExtraCardState extends State<_ProductExtraCard> {
                 PositionedDirectional(
                   end: 8,
                   bottom: 8,
-                  child: displayQuantity > 0
-                      ? _buildCounter(displayQuantity)
-                      : _buildAddButton(),
+                  child: quantity > 0
+                      ? _buildCounter(context, quantity)
+                      : _buildAddButton(context),
                 ),
               ],
             ),
@@ -325,7 +209,7 @@ class _ProductExtraCardState extends State<_ProductExtraCard> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  widget.item.name,
+                  item.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.caption(context).copyWith(
@@ -342,7 +226,7 @@ class _ProductExtraCardState extends State<_ProductExtraCard> {
                   children: [
                     Text(
                       AppLocalizations.of(context)!.priceWithCurrency(
-                        widget.item.priceAfterDiscount.toFormattedPrice(),
+                        item.priceAfterDiscount.toFormattedPrice(),
                       ),
                       style: AppTextStyles.textLink(context).copyWith(
                         color: AppColors.onSurface(context),
@@ -351,10 +235,10 @@ class _ProductExtraCardState extends State<_ProductExtraCard> {
                         height: 1.3,
                       ),
                     ),
-                    if (widget.item.hasDiscount)
+                    if (item.hasDiscount)
                       Text(
                         AppLocalizations.of(context)!.priceWithCurrency(
-                          widget.item.basePrice.toFormattedPrice(),
+                          item.basePrice.toFormattedPrice(),
                         ),
                         style: TextStyle(
                           fontSize: 10,
@@ -373,11 +257,14 @@ class _ProductExtraCardState extends State<_ProductExtraCard> {
     );
   }
 
-  Widget _buildAddButton() {
+  Widget _buildAddButton(BuildContext context) {
+    final bool canAdd =
+        enabled && (maxSelectable == null || maxSelectable! > 0);
+
     return GestureDetector(
-      key: ValueKey('extra_add_${widget.item.id}'),
+      key: ValueKey('extra_add_${item.id}'),
       behavior: HitTestBehavior.opaque,
-      onTap: () => _onIncrement(0),
+      onTap: canAdd ? _onIncrement : null,
       child: Container(
         width: 28,
         height: 28,
@@ -397,12 +284,18 @@ class _ProductExtraCardState extends State<_ProductExtraCard> {
           AppAssets.cartPlusIcon,
           width: 18,
           height: 18,
+          colorFilter: canAdd
+              ? null
+              : ColorFilter.mode(AppColors.hint(context), BlendMode.srcIn),
         ),
       ),
     );
   }
 
-  Widget _buildCounter(int quantity) {
+  Widget _buildCounter(BuildContext context, int quantity) {
+    final bool reachMax =
+        !enabled || (maxSelectable != null && quantity >= maxSelectable!);
+
     return Container(
       height: 30,
       decoration: BoxDecoration(
@@ -424,9 +317,9 @@ class _ProductExtraCardState extends State<_ProductExtraCard> {
         mainAxisSize: MainAxisSize.min,
         children: [
           GestureDetector(
-            key: ValueKey('extra_increment_${widget.item.id}'),
+            key: ValueKey('extra_increment_${item.id}'),
             behavior: HitTestBehavior.opaque,
-            onTap: () => _onIncrement(quantity),
+            onTap: reachMax ? null : _onIncrement,
             child: Container(
               width: 28,
               height: 30,
@@ -435,6 +328,9 @@ class _ProductExtraCardState extends State<_ProductExtraCard> {
                 AppAssets.cartPlusIcon,
                 width: 14,
                 height: 14,
+                colorFilter: reachMax
+                    ? ColorFilter.mode(AppColors.hint(context), BlendMode.srcIn)
+                    : null,
               ),
             ),
           ),
@@ -455,9 +351,9 @@ class _ProductExtraCardState extends State<_ProductExtraCard> {
             ),
           ),
           GestureDetector(
-            key: ValueKey('extra_decrement_${widget.item.id}'),
+            key: ValueKey('extra_decrement_${item.id}'),
             behavior: HitTestBehavior.opaque,
-            onTap: () => _onDecrement(quantity),
+            onTap: enabled ? _onDecrement : null,
             child: Container(
               width: 28,
               height: 30,

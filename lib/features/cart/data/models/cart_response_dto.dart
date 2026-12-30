@@ -220,8 +220,8 @@ extension CartResponseDtoMapper on CartResponseDto {
           )
           .toList(),
       subtotal: (data.summary?.itemsSubtotal ?? 0).toDouble(),
-      // Null when the server did not price delivery; never assumed to be 0
-      // for a delivery cart.
+      offerDiscount: (data.summary?.offerDiscount ?? 0).toDouble(),
+      couponDiscount: (data.summary?.couponDiscount ?? 0).toDouble(),
       deliveryFee: data.summary?.delivery?.toDouble() ??
           ((data.selfPickup ?? data.summary?.selfPickup ?? false) ? 0.0 : null),
       tax: (data.summary?.tax ?? 0).toDouble(),
@@ -231,6 +231,7 @@ extension CartResponseDtoMapper on CartResponseDto {
               .toDouble(),
       total: (data.summary?.total ?? 0).toDouble(),
       isSelfPickup: (data.selfPickup ?? data.summary?.selfPickup ?? false),
+      couponCode: data.couponCode,
     );
   }
 }

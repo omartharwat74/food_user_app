@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
-        android:label="food_user_app"
+        android:label="Ala babak"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <meta-data

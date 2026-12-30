@@ -182,6 +182,8 @@ class _CartScreenState extends State<CartScreen> {
                           subtotal: subtotal,
                           delivery: delivery,
                           tax: tax,
+                          offerDiscount: cart.offerDiscount,
+                          couponDiscount: cart.couponDiscount,
                           discount: discount,
                           total: total,
                           isUpdating: isUpdating,
@@ -208,6 +210,8 @@ class _CartScreenState extends State<CartScreen> {
                             }
                           },
                           onApplyPromo: (code) => _handleApplyCoupon(code),
+                          onRemovePromo: () =>
+                              context.read<CartCubit>().removePromoCode(),
                         ),
                       ),
                     ],

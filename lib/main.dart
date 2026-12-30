@@ -1,5 +1,4 @@
 import 'dart:async';
-
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,7 +9,6 @@ import 'package:food_user_app/core/localization/locale_controller.dart';
 import 'package:food_user_app/core/theme/theme_controller.dart';
 import 'package:food_user_app/features/profile/presentation/controllers/saved_addresses_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import 'core/network/dio_client.dart';
 import 'core/services/push_notification_service.dart';
 import 'core/testing/test_location.dart';

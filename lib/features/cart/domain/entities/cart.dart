@@ -54,6 +54,8 @@ class Cart extends Equatable {
   /// not known yet (e.g. no address); never assumed to be 0 for delivery.
   final double? deliveryFee;
   final double tax;
+  final double offerDiscount;
+  final double couponDiscount;
   final double discount;
   final double total;
   final bool isSelfPickup;
@@ -68,6 +70,7 @@ class Cart extends Equatable {
   /// Why delivery can't be priced for the address (outside the delivery
   /// area, missing coordinates, ...). Non-null implies [addressRequired].
   final CartAddressIssue? addressIssue;
+  final String? couponCode;
 
   const Cart({
     required this.id,
@@ -79,12 +82,15 @@ class Cart extends Equatable {
     required this.subtotal,
     required this.deliveryFee,
     required this.tax,
+    this.offerDiscount = 0.0,
+    this.couponDiscount = 0.0,
     required this.discount,
     required this.total,
     this.isSelfPickup = false,
     this.pricedAddressId,
     this.addressRequired = false,
     this.addressIssue,
+    this.couponCode,
   });
 
   const Cart.empty()
@@ -97,12 +103,15 @@ class Cart extends Equatable {
       subtotal = 0.0,
       deliveryFee = 0.0,
       tax = 0.0,
+      offerDiscount = 0.0,
+      couponDiscount = 0.0,
       discount = 0.0,
       total = 0.0,
       isSelfPickup = false,
       pricedAddressId = null,
       addressRequired = false,
-      addressIssue = null;
+      addressIssue = null,
+      couponCode = null;
 
   Cart copyWith({
     String? id,
@@ -114,14 +123,18 @@ class Cart extends Equatable {
     double? subtotal,
     double? deliveryFee,
     double? tax,
+    double? offerDiscount,
+    double? couponDiscount,
     double? discount,
     double? total,
     bool? isSelfPickup,
     int? pricedAddressId,
     bool? addressRequired,
     CartAddressIssue? addressIssue,
+    String? couponCode,
     bool clearAddressIssue = false,
     bool clearDeliveryFee = false,
+    bool clearCouponCode = false,
   }) {
     return Cart(
       id: id ?? this.id,
@@ -133,6 +146,8 @@ class Cart extends Equatable {
       subtotal: subtotal ?? this.subtotal,
       deliveryFee: clearDeliveryFee ? null : (deliveryFee ?? this.deliveryFee),
       tax: tax ?? this.tax,
+      offerDiscount: offerDiscount ?? this.offerDiscount,
+      couponDiscount: couponDiscount ?? this.couponDiscount,
       discount: discount ?? this.discount,
       total: total ?? this.total,
       isSelfPickup: isSelfPickup ?? this.isSelfPickup,
@@ -141,6 +156,7 @@ class Cart extends Equatable {
       addressIssue: clearAddressIssue
           ? null
           : (addressIssue ?? this.addressIssue),
+      couponCode: clearCouponCode ? null : (couponCode ?? this.couponCode),
     );
   }
 
@@ -155,11 +171,14 @@ class Cart extends Equatable {
     subtotal,
     deliveryFee,
     tax,
+    offerDiscount,
+    couponDiscount,
     discount,
     total,
     isSelfPickup,
     pricedAddressId,
     addressRequired,
     addressIssue,
+    couponCode,
   ];
 }

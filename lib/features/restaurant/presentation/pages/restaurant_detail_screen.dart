@@ -47,6 +47,10 @@ const double _kHeaderContentHeight = 224.0;
 /// Height of the sticky _MenuTabs bar.
 const double _kTabBarHeight = 34.0;
 
+/// Coupon strip height and the vertical padding around it.
+const double _kCouponStripHeight = 54.0;
+const double _kCouponStripPadding = 21.0;
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 class RestaurantDetailScreen extends StatefulWidget {
@@ -65,23 +69,32 @@ class RestaurantDetailScreen extends StatefulWidget {
   State<RestaurantDetailScreen> createState() => _RestaurantDetailScreenState();
 }
 
-class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
+class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
+    with WidgetsBindingObserver {
   final _scrollController = ScrollController();
-  List<GlobalKey> _sectionKeys = [];
+  late final RestaurantDetailCubit _detailCubit;
   int _selectedCategoryIndex = 0;
-  bool _isProgrammaticScroll = false;
 
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(_updateSelectedSectionFromScroll);
+    WidgetsBinding.instance.addObserver(this);
+    _detailCubit = sl<RestaurantDetailCubit>()
+      ..fetchStoreData(widget.restaurantId);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _detailCubit.refreshStoreData(widget.restaurantId);
+    }
   }
 
   @override
   void dispose() {
-    _scrollController
-      ..removeListener(_updateSelectedSectionFromScroll)
-      ..dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _detailCubit.close();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -110,9 +123,8 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
       providers: [
         // LEGACY (C15): MenuCubit provider was unused here — kept commented.
         // BlocProvider<MenuCubit>(create: (context) => sl<MenuCubit>()),
-        BlocProvider<RestaurantDetailCubit>(
-          create: (context) =>
-              sl<RestaurantDetailCubit>()..fetchStoreData(widget.restaurantId),
+        BlocProvider<RestaurantDetailCubit>.value(
+          value: _detailCubit,
         ),
       ],
       child: BlocBuilder<RestaurantDetailCubit, RestaurantDetailState>(
@@ -126,12 +138,10 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
             ),
             error: (message) => Scaffold(body: Center(child: Text(message))),
             loaded: (restaurant, menuCategories, branches, offers) {
-              if (_sectionKeys.length != menuCategories.length) {
-                _sectionKeys = List.generate(
-                  menuCategories.length,
-                  (_) => GlobalKey(),
-                );
-              }
+              // Keep the index valid if the categories list changes.
+              final selectedIndex = menuCategories.isEmpty
+                  ? 0
+                  : _selectedCategoryIndex.clamp(0, menuCategories.length - 1);
 
               return Scaffold(
                 backgroundColor: AppColors.scaffoldBackground(context),
@@ -171,11 +181,11 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
                                   content: Text(
                                     isFav
                                         ? AppLocalizations.of(
-                                            context,
-                                          )!.itemRemovedFromFavorites
+                                      context,
+                                    )!.itemRemovedFromFavorites
                                         : AppLocalizations.of(
-                                            context,
-                                          )!.itemAddedToFavorites,
+                                      context,
+                                    )!.itemAddedToFavorites,
                                   ),
                                 ),
                               );
@@ -187,7 +197,9 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
 
                     // ── 2. Scrolling coupon strip ──────────────────────────────────────
                     SliverPadding(
-                      padding: const EdgeInsets.symmetric(vertical: 21),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: _kCouponStripPadding,
+                      ),
                       sliver: SliverToBoxAdapter(
                         child: _CouponStrip(copy: copy),
                       ),
@@ -203,14 +215,14 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
                           categories: menuCategories
                               .map((c) => c.name)
                               .toList(),
-                          selectedIndex: _selectedCategoryIndex,
-                          onTap: _scrollToCategory,
+                          selectedIndex: selectedIndex,
+                          onTap: _selectCategory,
                         ),
                       )
                     else
                       const SliverToBoxAdapter(child: SizedBox.shrink()),
 
-                    // ── 4. Menu sections ────────────────────────────────────────────────
+                    // ── 4. Selected category only ───────────────────────────────────────
                     if (menuCategories.isEmpty)
                       const SliverFillRemaining(
                         child: Center(child: Text("لا توجد أصناف متاحة حالياً")),
@@ -224,13 +236,29 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
                           40,
                         ),
                         sliver: SliverToBoxAdapter(
-                          child: _MenuSections(
-                            sections: menuCategories,
-                            sectionKeys: _sectionKeys,
-                            isPickupIntent: widget.isPickupIntent ||
-                                (widget.restaurant?.isPickupIntent ?? false),
-                            isStoreOpen: restaurant.isAvailable &&
-                                restaurant.availability.toLowerCase() != 'closed',
+                          // Minimum height stops the header from jumping when
+                          // the selected category has only a few products.
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: (MediaQuery.sizeOf(context).height -
+                                  minExtent -
+                                  _kTabBarHeight -
+                                  60)
+                                  .clamp(0.0, double.infinity),
+                            ),
+                            child: _MenuSection(
+                              key: ValueKey(selectedIndex),
+                              section: menuCategories[selectedIndex],
+                              isPickupIntent: widget.isPickupIntent ||
+                                  (widget.restaurant?.isPickupIntent ?? false),
+                              isStoreOpen: restaurant.availability
+                                      .toLowerCase() !=
+                                  'closed' &&
+                                  (restaurant.isAvailable ||
+                                      restaurant.availability.toLowerCase() ==
+                                          'busy'),
+                              storeAvailability: restaurant.availability,
+                            ),
                           ),
                         ),
                       ),
@@ -244,64 +272,21 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
     );
   }
 
-  Future<void> _scrollToCategory(int categoryIndex) async {
+  void _selectCategory(int categoryIndex) {
     setState(() => _selectedCategoryIndex = categoryIndex);
 
-    final sectionContext = _sectionKeys[categoryIndex].currentContext;
-    if (sectionContext == null) return;
+    if (!_scrollController.hasClients) return;
 
-    final renderObject = sectionContext.findRenderObject();
-    if (renderObject is! RenderBox || !_scrollController.hasClients) return;
-
-    final sectionTop = renderObject.localToGlobal(Offset.zero).dy;
-
-    // Account for the pinned AppBar height + sticky tab bar height + 16px gap
-    // so the section header is not hidden or touching the pinned headers.
+    // Offset at which the tabs become pinned. If the user scrolled past it,
+    // go back so the new category starts from its first product.
     final topPadding = MediaQuery.paddingOf(context).top;
-    final stickyHeadersHeight =
-        topPadding + kToolbarHeight + _kTabBarHeight + 16.0;
-    final targetOffset =
-        (_scrollController.offset + sectionTop - stickyHeadersHeight).clamp(
-          _scrollController.position.minScrollExtent,
-          _scrollController.position.maxScrollExtent,
-        );
+    final menuStartOffset = _kHeaderContentHeight +
+        _kCouponStripHeight +
+        (_kCouponStripPadding * 2) -
+        (topPadding + kToolbarHeight);
 
-    _isProgrammaticScroll = true;
-    await _scrollController.animateTo(
-      targetOffset,
-      duration: const Duration(milliseconds: 420),
-      curve: Curves.easeOutCubic,
-    );
-
-    if (!mounted) return;
-    _isProgrammaticScroll = false;
-  }
-
-  void _updateSelectedSectionFromScroll() {
-    if (_isProgrammaticScroll || !_scrollController.hasClients) return;
-
-    // Detection threshold: top of viewport + pinned headers height + a small
-    // offset so the "next" section only activates once it's clearly visible.
-    final topPadding = MediaQuery.paddingOf(context).top;
-    final detectionOffset = topPadding + kToolbarHeight + _kTabBarHeight + 16.0;
-
-    var activeSectionIndex = 0;
-
-    for (var i = 0; i < _sectionKeys.length; i++) {
-      final sectionContext = _sectionKeys[i].currentContext;
-      if (sectionContext == null) continue;
-
-      final renderObject = sectionContext.findRenderObject();
-      if (renderObject is! RenderBox) continue;
-
-      final top = renderObject.localToGlobal(Offset.zero).dy;
-      if (top <= detectionOffset) {
-        activeSectionIndex = i;
-      }
-    }
-
-    if (activeSectionIndex != _selectedCategoryIndex) {
-      setState(() => _selectedCategoryIndex = activeSectionIndex);
+    if (_scrollController.offset > menuStartOffset) {
+      _scrollController.jumpTo(menuStartOffset);
     }
   }
 }
@@ -349,10 +334,10 @@ class _RestaurantHeaderDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
+      BuildContext context,
+      double shrinkOffset,
+      bool overlapsContent,
+      ) {
     final shrinkFraction = (shrinkOffset / (maxExtent - minExtent)).clamp(
       0.0,
       1.0,
@@ -491,21 +476,21 @@ class _RestaurantHeaderDelegate extends SliverPersistentHeaderDelegate {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: isArabic
                     ? [
-                        // Arabic: [actions] [spacer] [title] [4px] [back]
-                        actionButtons,
-                        const Spacer(),
-                        buildTitle(alignEnd: true),
-                        const SizedBox(width: 4),
-                        backButton,
-                      ]
+                  // Arabic: [actions] [spacer] [title] [4px] [back]
+                  actionButtons,
+                  const Spacer(),
+                  buildTitle(alignEnd: true),
+                  const SizedBox(width: 4),
+                  backButton,
+                ]
                     : [
-                        // LTR: [back] [4px] [title] [spacer] [actions]
-                        backButton,
-                        const SizedBox(width: 4),
-                        buildTitle(alignEnd: false),
-                        const Spacer(),
-                        actionButtons,
-                      ],
+                  // LTR: [back] [4px] [title] [spacer] [actions]
+                  backButton,
+                  const SizedBox(width: 4),
+                  buildTitle(alignEnd: false),
+                  const Spacer(),
+                  actionButtons,
+                ],
               ),
             ),
           ),
@@ -517,10 +502,10 @@ class _RestaurantHeaderDelegate extends SliverPersistentHeaderDelegate {
   @override
   bool shouldRebuild(covariant _RestaurantHeaderDelegate oldDelegate) =>
       oldDelegate.minExtent != minExtent ||
-      oldDelegate.maxExtent != maxExtent ||
-      oldDelegate.restaurantName != restaurantName ||
-      oldDelegate.showFavorite != showFavorite ||
-      oldDelegate.isFavorite != isFavorite;
+          oldDelegate.maxExtent != maxExtent ||
+          oldDelegate.restaurantName != restaurantName ||
+          oldDelegate.showFavorite != showFavorite ||
+          oldDelegate.isFavorite != isFavorite;
 }
 
 // ── Sticky category tabs delegate ─────────────────────────────────────────────
@@ -547,10 +532,10 @@ class _MenuTabsDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
+      BuildContext context,
+      double shrinkOffset,
+      bool overlapsContent,
+      ) {
     return ColoredBox(
       color: AppColors.scaffoldBackground(context),
       child: _MenuTabs(
@@ -564,7 +549,7 @@ class _MenuTabsDelegate extends SliverPersistentHeaderDelegate {
   @override
   bool shouldRebuild(covariant _MenuTabsDelegate oldDelegate) =>
       oldDelegate.selectedIndex != selectedIndex ||
-      oldDelegate.categories != categories;
+          oldDelegate.categories != categories;
 }
 
 // ── Sub-widgets ───────────────────────────────────────────────────────────────
@@ -585,12 +570,12 @@ class _RestaurantHero extends StatelessWidget {
       children: [
         (coverUrl.isNotEmpty)
             ? Image.network(
-                coverUrl,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => (logoUrl.isNotEmpty)
-                    ? Image.network(logoUrl, fit: BoxFit.cover)
-                    : const ColoredBox(color: Colors.grey),
-              )
+          coverUrl,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => (logoUrl.isNotEmpty)
+              ? Image.network(logoUrl, fit: BoxFit.cover)
+              : const ColoredBox(color: Colors.grey),
+        )
             : (logoUrl.isNotEmpty)
             ? Image.network(logoUrl, fit: BoxFit.cover)
             : const ColoredBox(color: Colors.grey),
@@ -628,13 +613,13 @@ class _RestaurantInfoCard extends StatelessWidget {
       borderRadius: const BorderRadius.all(Radius.circular(10)),
       child: (restaurant.logoUrl.isNotEmpty)
           ? Image.network(
-              restaurant.logoUrl,
-              width: 40,
-              height: 40,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) =>
-                  const Icon(Icons.store, color: Colors.grey, size: 28),
-            )
+        restaurant.logoUrl,
+        width: 40,
+        height: 40,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) =>
+        const Icon(Icons.store, color: Colors.grey, size: 28),
+      )
           : const Icon(Icons.store, color: Colors.grey, size: 28),
     );
     final restaurantText = Flexible(
@@ -714,86 +699,86 @@ class _RestaurantInfoCard extends StatelessWidget {
               textDirection: TextDirection.ltr,
               children: isArabic
                   ? [
-                      backButton,
-                      const Spacer(),
-                      restaurantText,
-                      const SizedBox(width: AppSpacing.sm),
-                      logo,
-                    ]
+                backButton,
+                const Spacer(),
+                restaurantText,
+                const SizedBox(width: AppSpacing.sm),
+                logo,
+              ]
                   : [
-                      logo,
-                      const SizedBox(width: AppSpacing.sm),
-                      restaurantText,
-                      const Spacer(),
-                      backButton,
-                    ],
+                logo,
+                const SizedBox(width: AppSpacing.sm),
+                restaurantText,
+                const Spacer(),
+                backButton,
+              ],
             ),
             const SizedBox(height: 12),
             Row(
               textDirection: TextDirection.ltr,
               children: isArabic
                   ? [
-                      _RatingMetric(restaurant: restaurant, isArabic: isArabic),
-                      _VerticalDivider(),
-                      Expanded(
-                        child: _InfoMetric(
-                          assetName: AppAssets.restaurantDeliveryScooterIcon,
-                          label: restaurant.deliveryFee <= 0
-                              ? AppLocalizations.of(context)!.free
-                              : (isArabic
-                                  ? AppLocalizations.of(context)!.priceWithCurrency(
-                                      restaurant.deliveryFee.toFormattedPrice(),
-                                    )
-                                  : 'EGP ${restaurant.deliveryFee.toFormattedPrice()}'),
-                          iconOnRight: true,
-                        ),
-                      ),
-                      _VerticalDivider(),
-                      Expanded(
-                        child: _InfoMetric(
-                          assetName: AppAssets.restaurantWallClockIcon,
-                          labelWidget: DeliveryTimeText(
-                            minTime: restaurant.deliveryTimeMin,
-                            maxTime: restaurant.deliveryTimeMax,
-                            style: AppTextStyles.body(
-                              context,
-                            ).copyWith(fontSize: 12, height: 1.3),
-                          ),
-                          iconOnRight: true,
-                        ),
-                      ),
-                    ]
+                _RatingMetric(restaurant: restaurant, isArabic: isArabic),
+                _VerticalDivider(),
+                Expanded(
+                  child: _InfoMetric(
+                    assetName: AppAssets.restaurantDeliveryScooterIcon,
+                    label: restaurant.deliveryFee <= 0
+                        ? AppLocalizations.of(context)!.free
+                        : (isArabic
+                        ? AppLocalizations.of(context)!.priceWithCurrency(
+                      restaurant.deliveryFee.toFormattedPrice(),
+                    )
+                        : 'EGP ${restaurant.deliveryFee.toFormattedPrice()}'),
+                    iconOnRight: true,
+                  ),
+                ),
+                _VerticalDivider(),
+                Expanded(
+                  child: _InfoMetric(
+                    assetName: AppAssets.restaurantWallClockIcon,
+                    labelWidget: DeliveryTimeText(
+                      minTime: restaurant.deliveryTimeMin,
+                      maxTime: restaurant.deliveryTimeMax,
+                      style: AppTextStyles.body(
+                        context,
+                      ).copyWith(fontSize: 12, height: 1.3),
+                    ),
+                    iconOnRight: true,
+                  ),
+                ),
+              ]
                   : [
-                      Expanded(
-                        child: _InfoMetric(
-                          assetName: AppAssets.restaurantWallClockIcon,
-                          labelWidget: DeliveryTimeText(
-                            minTime: restaurant.deliveryTimeMin,
-                            maxTime: restaurant.deliveryTimeMax,
-                            style: AppTextStyles.body(
-                              context,
-                            ).copyWith(fontSize: 12, height: 1.3),
-                          ),
-                          iconOnRight: false,
-                        ),
-                      ),
-                      _VerticalDivider(),
-                      Expanded(
-                        child: _InfoMetric(
-                          assetName: AppAssets.restaurantDeliveryScooterIcon,
-                          label: restaurant.deliveryFee <= 0
-                              ? AppLocalizations.of(context)!.free
-                              : (isArabic
-                                  ? AppLocalizations.of(context)!.priceWithCurrency(
-                                      restaurant.deliveryFee.toFormattedPrice(),
-                                    )
-                                  : 'EGP ${restaurant.deliveryFee.toFormattedPrice()}'),
-                          iconOnRight: false,
-                        ),
-                      ),
-                      _VerticalDivider(),
-                      _RatingMetric(restaurant: restaurant, isArabic: isArabic),
-                    ],
+                Expanded(
+                  child: _InfoMetric(
+                    assetName: AppAssets.restaurantWallClockIcon,
+                    labelWidget: DeliveryTimeText(
+                      minTime: restaurant.deliveryTimeMin,
+                      maxTime: restaurant.deliveryTimeMax,
+                      style: AppTextStyles.body(
+                        context,
+                      ).copyWith(fontSize: 12, height: 1.3),
+                    ),
+                    iconOnRight: false,
+                  ),
+                ),
+                _VerticalDivider(),
+                Expanded(
+                  child: _InfoMetric(
+                    assetName: AppAssets.restaurantDeliveryScooterIcon,
+                    label: restaurant.deliveryFee <= 0
+                        ? AppLocalizations.of(context)!.free
+                        : (isArabic
+                        ? AppLocalizations.of(context)!.priceWithCurrency(
+                      restaurant.deliveryFee.toFormattedPrice(),
+                    )
+                        : 'EGP ${restaurant.deliveryFee.toFormattedPrice()}'),
+                    iconOnRight: false,
+                  ),
+                ),
+                _VerticalDivider(),
+                _RatingMetric(restaurant: restaurant, isArabic: isArabic),
+              ],
             ),
           ],
         ),
@@ -814,12 +799,15 @@ class _StatusPill extends StatelessWidget {
     final Color color;
 
     final availability = restaurant.availability.toLowerCase();
-    if (!restaurant.isAvailable || availability == 'closed') {
+    if (availability == 'closed') {
       label = l10n.statusClosed;
       color = const Color(0xFFEC2D30);
     } else if (availability == 'busy') {
       label = l10n.statusBusy;
       color = const Color(0xFFEFBE1C);
+    } else if (!restaurant.isAvailable) {
+      label = l10n.statusClosed;
+      color = const Color(0xFFEC2D30);
     } else {
       label = l10n.statusOpen;
       color = const Color(0xFF0C9D61);
@@ -937,7 +925,7 @@ class _RatingMetric extends StatelessWidget {
       child: _InfoMetric(
         assetName: AppAssets.favoriteStarIcon,
         label:
-            '${restaurant.rating.toStringAsFixed(1)} (${restaurant.ratingCount})',
+        '${restaurant.rating.toStringAsFixed(1)} (${restaurant.ratingCount})',
         iconOnRight: isArabic,
       ),
     );
@@ -1020,7 +1008,7 @@ class _CouponStrip extends StatelessWidget {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
 
     return SizedBox(
-      height: 54,
+      height: _kCouponStripHeight,
       child: Directionality(
         textDirection: TextDirection.ltr,
         child: ListView.separated(
@@ -1091,23 +1079,23 @@ class _CouponCard extends StatelessWidget {
           textDirection: TextDirection.ltr,
           children: isArabic
               ? [
-                  viewProducts,
-                  const SizedBox(width: AppSpacing.sm),
-                  discountText,
-                  const SizedBox(width: AppSpacing.sm),
-                  divider,
-                  const SizedBox(width: AppSpacing.sm),
-                  icon,
-                ]
+            viewProducts,
+            const SizedBox(width: AppSpacing.sm),
+            discountText,
+            const SizedBox(width: AppSpacing.sm),
+            divider,
+            const SizedBox(width: AppSpacing.sm),
+            icon,
+          ]
               : [
-                  icon,
-                  const SizedBox(width: AppSpacing.sm),
-                  divider,
-                  const SizedBox(width: AppSpacing.sm),
-                  discountText,
-                  const SizedBox(width: AppSpacing.sm),
-                  viewProducts,
-                ],
+            icon,
+            const SizedBox(width: AppSpacing.sm),
+            divider,
+            const SizedBox(width: AppSpacing.sm),
+            discountText,
+            const SizedBox(width: AppSpacing.sm),
+            viewProducts,
+          ],
         ),
       ),
     );
@@ -1130,7 +1118,7 @@ class _MenuTabs extends StatelessWidget {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final indexedCategories = List.generate(
       categories.length,
-      (index) => (index: index, label: categories[index]),
+          (index) => (index: index, label: categories[index]),
     );
     final orderedCategories = indexedCategories;
 
@@ -1223,48 +1211,19 @@ class _MenuTab extends StatelessWidget {
   }
 }
 
-class _MenuSections extends StatelessWidget {
-  const _MenuSections({
-    required this.sections,
-    required this.sectionKeys,
-    this.isPickupIntent = false,
-    this.isStoreOpen = true,
-  });
-
-  final List<MenuCategory> sections;
-  final List<GlobalKey> sectionKeys;
-  final bool isPickupIntent;
-  final bool isStoreOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        for (var i = 0; i < sections.length; i++) ...[
-          if (i > 0) const SizedBox(height: 24),
-          _MenuSection(
-            key: sectionKeys[i],
-            section: sections[i],
-            isPickupIntent: isPickupIntent,
-            isStoreOpen: isStoreOpen,
-          ),
-        ],
-      ],
-    );
-  }
-}
-
 class _MenuSection extends StatelessWidget {
   const _MenuSection({
     required this.section,
     this.isPickupIntent = false,
     this.isStoreOpen = true,
+    this.storeAvailability,
     super.key,
   });
 
   final MenuCategory section;
   final bool isPickupIntent;
   final bool isStoreOpen;
+  final String? storeAvailability;
 
   @override
   Widget build(BuildContext context) {
@@ -1282,6 +1241,7 @@ class _MenuSection extends StatelessWidget {
           items: section.items,
           isPickupIntent: isPickupIntent,
           isStoreOpen: isStoreOpen,
+          storeAvailability: storeAvailability,
         ),
       ],
     );
@@ -1293,11 +1253,13 @@ class _SectionProductGrid extends StatelessWidget {
     required this.items,
     this.isPickupIntent = false,
     this.isStoreOpen = true,
+    this.storeAvailability,
   });
 
   final List<MenuItem> items;
   final bool isPickupIntent;
   final bool isStoreOpen;
+  final String? storeAvailability;
 
   @override
   Widget build(BuildContext context) {
@@ -1315,6 +1277,7 @@ class _SectionProductGrid extends StatelessWidget {
                   item: items[i],
                   isPickupIntent: isPickupIntent,
                   isStoreOpen: isStoreOpen,
+                  storeAvailability: storeAvailability,
                 ),
               ),
             ),
@@ -1322,13 +1285,14 @@ class _SectionProductGrid extends StatelessWidget {
             Expanded(
               child: i + 1 < items.length
                   ? SizedBox(
-                      height: 164,
-                      child: ProductCard(
-                        item: items[i + 1],
-                        isPickupIntent: isPickupIntent,
-                        isStoreOpen: isStoreOpen,
-                      ),
-                    )
+                height: 164,
+                child: ProductCard(
+                  item: items[i + 1],
+                  isPickupIntent: isPickupIntent,
+                  isStoreOpen: isStoreOpen,
+                  storeAvailability: storeAvailability,
+                ),
+              )
                   : const SizedBox.shrink(),
             ),
           ],

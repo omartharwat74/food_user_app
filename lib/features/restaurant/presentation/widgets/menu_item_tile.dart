@@ -216,6 +216,7 @@ class MenuItemTile extends StatelessWidget {
           storeId: item.storeId ?? storeId,
           isPickupIntent: isPickupIntent,
           isStoreOpen: item.isStoreOpen,
+          storeAvailability: item.storeAvailability,
         ),
       ),
     );

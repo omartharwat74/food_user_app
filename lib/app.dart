@@ -22,7 +22,7 @@ import 'package:food_user_app/features/payment/presentation/cubit/payment_method
 import 'package:food_user_app/features/wallet/presentation/cubit/wallet_cubit.dart';
 import 'package:food_user_app/core/testing/test_location.dart';
 
-class App extends StatelessWidget {
+class App extends StatefulWidget {
   const App({
     super.key,
     required this.localeController,
@@ -33,6 +33,36 @@ class App extends StatelessWidget {
   final LocaleController localeController;
   final ThemeController themeController;
   final SavedAddressesController savedAddressesController;
+
+  @override
+  State<App> createState() => _AppState();
+}
+
+class _AppState extends State<App> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      try {
+        if (mounted) {
+          context.read<CartCubit>().loadCart();
+          context.read<SectionsCubit>().fetchSections();
+          context.read<SpotlightsCubit>().fetchSpotlights();
+        }
+      } catch (_) {}
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -60,15 +90,15 @@ class App extends StatelessWidget {
         BlocProvider<WalletCubit>(create: (_) => sl<WalletCubit>()),
       ],
       child: AppLocaleScope(
-        notifier: localeController,
+        notifier: widget.localeController,
         child: AppThemeScope(
-          notifier: themeController,
+          notifier: widget.themeController,
           child: SavedAddressesScope(
-            notifier: savedAddressesController,
+            notifier: widget.savedAddressesController,
             child: ListenableBuilder(
-              listenable: Listenable.merge([localeController, themeController]),
+              listenable: Listenable.merge([widget.localeController, widget.themeController]),
               builder: (context, _) {
-                final locale = localeController.locale;
+                final locale = widget.localeController.locale;
                 final code = locale.languageCode;
                 return MaterialApp.router(
                   scaffoldMessengerKey: AppRouter.scaffoldMessengerKey,
@@ -90,7 +120,7 @@ class App extends StatelessWidget {
                   darkTheme: code == 'ar'
                       ? AppTheme.darkArabic
                       : AppTheme.darkEnglish,
-                  themeMode: themeController.themeMode,
+                  themeMode: widget.themeController.themeMode,
                   routerConfig: AppRouter.router,
                   // TEST ONLY: fixed "TEST GPS" switch (hidden in store
                   // builds). See TestLocation.

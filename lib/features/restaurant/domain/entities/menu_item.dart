@@ -68,6 +68,7 @@ class MenuItem extends Equatable {
   final String imageUrl;
   final bool available;
   final bool isStoreOpen;
+  final String? storeAvailability;
   final int? stockQuantity;
   final double discountValue;
   final String discountType;
@@ -84,6 +85,7 @@ class MenuItem extends Equatable {
     required this.imageUrl,
     required this.available,
     this.isStoreOpen = true,
+    this.storeAvailability,
     this.stockQuantity,
     this.discountValue = 0.0,
     this.discountType = '',
@@ -102,6 +104,7 @@ class MenuItem extends Equatable {
     imageUrl,
     available,
     isStoreOpen,
+    storeAvailability,
     stockQuantity,
     discountValue,
     discountType,

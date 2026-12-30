@@ -4,8 +4,10 @@ import 'package:food_user_app/core/services/snackbar_service.dart';
 // LEGACY (OOZ): import 'package:food_user_app/core/errors/failures.dart'; (only the commented _isAddressRequired used it)
 import 'package:food_user_app/core/usecases/usecase.dart';
 import 'package:food_user_app/features/profile/presentation/controllers/saved_addresses_controller.dart';
+import 'package:food_user_app/features/cart/data/models/cart_coupon_response_dto.dart';
 import 'package:food_user_app/features/cart/domain/entities/cart.dart';
 import 'package:food_user_app/features/cart/domain/entities/cart_item.dart';
+import 'package:food_user_app/features/cart/domain/entities/promo.dart';
 import 'package:food_user_app/features/cart/domain/usecases/add_to_cart_usecase.dart';
 import 'package:food_user_app/features/cart/domain/usecases/clear_cart_usecase.dart';
 import 'package:food_user_app/features/cart/domain/usecases/get_cart_usecase.dart';
@@ -28,6 +30,10 @@ class CartCubit extends Cubit<CartState> {
   /// [SavedAddressesController.selectedAddressId]). Sent with every
   /// `GET /cart` so delivery is priced for the address the order will use.
   final int? Function() _selectedAddressId;
+
+  /// Remembers the addressId used when a promo code was last applied, in case
+  /// `SavedAddressesController.selectedAddressId` is null (e.g. fallback to first address).
+  int? _lastPromoAddressId;
 
   CartCubit({
     required this.getCartUseCase,
@@ -71,37 +77,43 @@ class CartCubit extends Cubit<CartState> {
       GetCartParams(addressId: effectiveAddressId),
     );
     if (isClosed) return;
-    result.fold(
-      (failure) {
-        final keptCart = previousCart ?? const Cart.empty();
-        final issue = CartAddressIssue.fromFailure(
-          failure,
-          sentAddressId: effectiveAddressId,
-        );
-        if (issue != null) {
-          emit(
-            CartState.loaded(
-              cart: keptCart.copyWith(
-                addressRequired: true,
-                addressIssue: issue,
-                // Priced for this address = "checked" for it, even if refused.
-                pricedAddressId: effectiveAddressId,
-                clearDeliveryFee: true,
-              ),
-              appliedPromo: previousPromo,
-            ),
-          );
-          return;
-        }
+    if (result.isLeft()) {
+      final failure = result.fold((f) => f, (_) => throw StateError('unreachable'));
+      final keptCart = previousCart ?? const Cart.empty();
+      final issue = CartAddressIssue.fromFailure(
+        failure,
+        sentAddressId: effectiveAddressId,
+      );
+      if (issue != null) {
         emit(
-          CartState.error(
-            cart: keptCart,
+          CartState.loaded(
+            cart: keptCart.copyWith(
+              addressRequired: true,
+              addressIssue: issue,
+              // Priced for this address = "checked" for it, even if refused.
+              pricedAddressId: effectiveAddressId,
+              clearDeliveryFee: true,
+            ),
             appliedPromo: previousPromo,
-            message: failure.message,
           ),
         );
-      },
-      (cart) => emit(CartState.loaded(cart: cart)),
+        return;
+      }
+      emit(
+        CartState.error(
+          cart: keptCart,
+          appliedPromo: previousPromo,
+          message: failure.message,
+        ),
+      );
+      return;
+    }
+
+    final cart = result.getOrElse(() => const Cart.empty());
+    await _emitCartWithPreservedPromo(
+      cart,
+      previousPromo,
+      addressId: effectiveAddressId,
     );
   }
   // LEGACY (OOZ): replaced by CartAddressIssue.fromFailure, which also covers
@@ -157,42 +169,43 @@ class CartCubit extends Cubit<CartState> {
 
     if (isClosed) return;
 
-    result.fold(
-      (failure) {
-        final msg = failure.message.toLowerCase();
-        if (msg.contains('cart_store_conflict') ||
-            msg.contains('السلة تحتوي منتجات من متجر آخر') ||
-            msg.contains('another store') ||
-            msg.contains('different store') ||
-            msg.contains('من متجر آخر')) {
-          emit(
-            CartState.conflict(
-              cart: currentCart,
-              newRestaurantId: '',
-              menuItemId: productId,
-              name: '',
-              price: 0,
-              quantity: quantity,
-              selectedModifiers: optionValueIds
-                  .map((id) => {'option_id': id.toString()})
-                  .toList(),
-              notes: note,
-            ),
-          );
-          return;
-        }
-
+    if (result.isLeft()) {
+      final failure = result.fold((f) => f, (_) => throw StateError('unreachable'));
+      final msg = failure.message.toLowerCase();
+      if (msg.contains('cart_store_conflict') ||
+          msg.contains('السلة تحتوي منتجات من متجر آخر') ||
+          msg.contains('another store') ||
+          msg.contains('different store') ||
+          msg.contains('من متجر آخر')) {
         emit(
-          CartState.error(
+          CartState.conflict(
             cart: currentCart,
-            appliedPromo: currentPromo,
-            message: failure.message,
+            newRestaurantId: '',
+            menuItemId: productId,
+            name: '',
+            price: 0,
+            quantity: quantity,
+            selectedModifiers: optionValueIds
+                .map((id) => {'option_id': id.toString()})
+                .toList(),
+            notes: note,
           ),
         );
-      },
-      (serverCart) =>
-          emit(CartState.loaded(cart: serverCart, appliedPromo: currentPromo)),
-    );
+        return;
+      }
+
+      emit(
+        CartState.error(
+          cart: currentCart,
+          appliedPromo: currentPromo,
+          message: failure.message,
+        ),
+      );
+      return;
+    }
+
+    final serverCart = result.getOrElse(() => currentCart);
+    await _emitCartWithPreservedPromo(serverCart, currentPromo);
   }
 
   Future<void> clearAndAddToCart({
@@ -300,25 +313,21 @@ class CartCubit extends Cubit<CartState> {
 
     if (isClosed) return;
 
-    result.fold(
-      (failure) {
-        _snackbarService.showTopError(failure.message);
-        emit(
-          CartState.loaded(
-            cart: currentCart,
-            appliedPromo: currentPromo,
-            updatingProductId: null,
-          ),
-        );
-      },
-      (serverCart) => emit(
+    if (result.isLeft()) {
+      final failure = result.fold((f) => f, (_) => throw StateError('unreachable'));
+      _snackbarService.showTopError(failure.message);
+      emit(
         CartState.loaded(
-          cart: serverCart,
+          cart: currentCart,
           appliedPromo: currentPromo,
           updatingProductId: null,
         ),
-      ),
-    );
+      );
+      return;
+    }
+
+    final serverCart = result.getOrElse(() => currentCart);
+    await _emitCartWithPreservedPromo(serverCart, currentPromo);
   }
 
   Future<void> removeItem(String itemId, {int? productId}) async {
@@ -367,12 +376,15 @@ class CartCubit extends Cubit<CartState> {
           message: failure.message,
         ),
       ),
-      (serverCart) =>
-          emit(CartState.loaded(cart: serverCart, appliedPromo: null)),
+      (serverCart) {
+        _lastPromoAddressId = null;
+        emit(CartState.loaded(cart: serverCart, appliedPromo: null));
+      },
     );
   }
 
   void clearLocalCart() {
+    _lastPromoAddressId = null;
     emit(const CartState.loaded(cart: Cart.empty(), appliedPromo: null));
   }
 
@@ -432,23 +444,153 @@ class CartCubit extends Cubit<CartState> {
         return false;
       },
       (couponDto) {
-        final promo = couponDto.toPromo();
-        final updatedCart = currentCart.copyWith(
-          subtotal: couponDto.subtotal ?? currentCart.subtotal,
-          deliveryFee: couponDto.deliveryFee ??
-              (selfPickup ? 0.0 : currentCart.deliveryFee),
-          tax: couponDto.tax ?? currentCart.tax,
-          discount: promo.discountAmount > 0
-              ? promo.discountAmount
-              : currentCart.discount,
-          total: promo.total > 0
-              ? promo.total
-              : (currentCart.total - promo.discountAmount),
+        _lastPromoAddressId = selfPickup ? null : addressId;
+        final applied = _applyCouponDtoToCart(
+          currentCart,
+          couponDto,
+          code,
+          selfPickup: selfPickup,
         );
-        emit(CartState.loaded(cart: updatedCart, appliedPromo: promo));
+        emit(CartState.loaded(cart: applied.$1, appliedPromo: applied.$2));
         return true;
       },
     );
+  }
+
+  /// Re-applies [promoToPreserve] on top of [serverCart] because `/cart/coupon`
+  /// is preview-only and `GET /cart` / cart mutations return un-discounted figures.
+  Future<void> _emitCartWithPreservedPromo(
+    Cart serverCart,
+    Promo? promoToPreserve, {
+    int? addressId,
+  }) async {
+    if (serverCart.items.isEmpty) {
+      emit(CartState.loaded(cart: serverCart, appliedPromo: null));
+      return;
+    }
+
+    if (serverCart.couponCode != null && serverCart.couponCode!.isNotEmpty) {
+      emit(
+        CartState.loaded(
+          cart: serverCart,
+          appliedPromo: Promo(
+            code: serverCart.couponCode,
+            discountAmount: serverCart.couponDiscount,
+            total: serverCart.total,
+          ),
+        ),
+      );
+      return;
+    }
+
+    final promoCode = promoToPreserve?.code?.trim();
+    if (promoCode == null || promoCode.isEmpty) {
+      emit(CartState.loaded(cart: serverCart));
+      return;
+    }
+
+    final effectiveSelfPickup = serverCart.isSelfPickup;
+    final effectiveAddressId = effectiveSelfPickup
+        ? null
+        : (addressId ??
+            serverCart.pricedAddressId ??
+            _selectedAddressId() ??
+            _lastPromoAddressId);
+
+    // Show updated cart items immediately while re-calculating the preview coupon.
+    emit(
+      CartState.loaded(
+        cart: serverCart,
+        appliedPromo: promoToPreserve,
+        updatingProductId: -1,
+      ),
+    );
+
+    final result = await applyPromoUseCase(
+      ApplyPromoParams(
+        code: promoCode,
+        subtotal: serverCart.subtotal,
+        selfPickup: effectiveSelfPickup,
+        addressId: effectiveAddressId,
+      ),
+    );
+    if (isClosed) return;
+
+    result.fold(
+      (_) => emit(CartState.loaded(cart: serverCart, appliedPromo: null)),
+      (couponDto) {
+        final applied = _applyCouponDtoToCart(
+          serverCart,
+          couponDto,
+          promoCode,
+          selfPickup: effectiveSelfPickup,
+        );
+        emit(CartState.loaded(cart: applied.$1, appliedPromo: applied.$2));
+      },
+    );
+  }
+
+  (Cart, Promo) _applyCouponDtoToCart(
+    Cart baseCart,
+    CartCouponResponseDto couponDto,
+    String fallbackCode, {
+    required bool selfPickup,
+  }) {
+    final promo = couponDto.toPromo();
+    final effectiveSubtotal = couponDto.subtotal ?? baseCart.subtotal;
+    final effectiveDelivery =
+        couponDto.deliveryFee ?? (selfPickup ? 0.0 : baseCart.deliveryFee);
+    final effectiveTax = couponDto.tax ?? baseCart.tax;
+    final effectiveOfferDiscount =
+        couponDto.offerDiscount ?? baseCart.offerDiscount;
+    final effectiveCouponDiscount =
+        couponDto.couponDiscount ?? promo.discountAmount;
+    final effectiveDiscount = effectiveOfferDiscount + effectiveCouponDiscount;
+    final fallbackTotal =
+        effectiveSubtotal +
+        (effectiveDelivery ?? 0.0) +
+        effectiveTax -
+        effectiveDiscount;
+
+    final updatedCart = baseCart.copyWith(
+      subtotal: effectiveSubtotal,
+      deliveryFee: effectiveDelivery,
+      tax: effectiveTax,
+      offerDiscount: effectiveOfferDiscount,
+      couponDiscount: effectiveCouponDiscount,
+      discount: effectiveDiscount > 0 ? effectiveDiscount : baseCart.discount,
+      total: promo.total > 0
+          ? promo.total
+          : (fallbackTotal > 0 ? fallbackTotal : 0.0),
+      couponCode: promo.code ?? fallbackCode,
+    );
+    return (updatedCart, promo);
+  }
+
+  /// Removes the currently applied preview coupon and restores cart totals.
+  void removePromoCode() {
+    _lastPromoAddressId = null;
+    final currentCart = state.maybeWhen(
+      loaded: (cart, _, _) => cart,
+      error: (cart, _, _) => cart,
+      orElse: () => null,
+    );
+    if (currentCart == null) return;
+
+    final restoredTotal = currentCart.deliveryFee == null
+        ? (currentCart.total + currentCart.couponDiscount)
+        : (currentCart.subtotal +
+            currentCart.deliveryFee! +
+            currentCart.tax -
+            currentCart.offerDiscount);
+
+    final updatedCart = currentCart.copyWith(
+      couponDiscount: 0.0,
+      discount: currentCart.offerDiscount,
+      total: restoredTotal > 0 ? restoredTotal : 0.0,
+      clearCouponCode: true,
+    );
+    emit(CartState.loaded(cart: updatedCart, appliedPromo: null));
   }
 
   void setSelfPickup(bool selfPickup) {

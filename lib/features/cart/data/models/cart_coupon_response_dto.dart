@@ -3,6 +3,8 @@ import 'package:food_user_app/features/cart/domain/entities/promo.dart';
 
 class CartCouponResponseDto extends Equatable {
   final double discountAmount;
+  final double? offerDiscount;
+  final double? couponDiscount;
   final double total;
   final double? subtotal;
   final double? deliveryFee;
@@ -12,6 +14,8 @@ class CartCouponResponseDto extends Equatable {
 
   const CartCouponResponseDto({
     required this.discountAmount,
+    this.offerDiscount,
+    this.couponDiscount,
     required this.total,
     this.subtotal,
     this.deliveryFee,
@@ -19,6 +23,12 @@ class CartCouponResponseDto extends Equatable {
     this.code,
     this.message,
   });
+
+  static double? _parseOptionalDouble(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    return num.tryParse(value.toString())?.toDouble();
+  }
 
   factory CartCouponResponseDto.fromJson(
     Map<String, dynamic> json, {
@@ -37,6 +47,10 @@ class CartCouponResponseDto extends Equatable {
         ? data!['coupon'] as Map<String, dynamic>
         : null;
 
+    final parsedOfferDiscount = _parseOptionalDouble(summary?['offer_discount']);
+    final parsedCouponDiscount = _parseOptionalDouble(
+      summary?['coupon_discount'] ?? coupon?['value'],
+    );
     final rawDiscount = summary?['coupon_discount'] ??
         summary?['discount'] ??
         summary?['offer_discount'] ??
@@ -44,39 +58,22 @@ class CartCouponResponseDto extends Equatable {
         0;
 
     final rawTotal = summary?['total'] ?? 0;
-    final rawSubtotal = summary?['items_total'] ?? summary?['items_subtotal'];
+    // Prefer items_subtotal (pre-discount) over items_total (post-offer-discount)
+    // so offer_discount and coupon_discount stack cleanly in the summary UI.
+    final rawSubtotal = summary?['items_subtotal'] ?? summary?['items_total'];
     final rawDelivery = summary?['delivery'] ?? summary?['delivery_fee'];
     final rawTax = summary?['tax'];
 
     final parsedCode = coupon?['code']?.toString() ?? defaultCode;
 
     return CartCouponResponseDto(
-      discountAmount: (rawDiscount is num
-              ? rawDiscount
-              : num.tryParse(rawDiscount.toString()) ?? 0)
-          .toDouble(),
-      total: (rawTotal is num
-              ? rawTotal
-              : num.tryParse(rawTotal.toString()) ?? 0)
-          .toDouble(),
-      subtotal: rawSubtotal != null
-          ? (rawSubtotal is num
-                  ? rawSubtotal
-                  : num.tryParse(rawSubtotal.toString()) ?? 0)
-              .toDouble()
-          : null,
-      deliveryFee: rawDelivery != null
-          ? (rawDelivery is num
-                  ? rawDelivery
-                  : num.tryParse(rawDelivery.toString()) ?? 0)
-              .toDouble()
-          : null,
-      tax: rawTax != null
-          ? (rawTax is num
-                  ? rawTax
-                  : num.tryParse(rawTax.toString()) ?? 0)
-              .toDouble()
-          : null,
+      discountAmount: _parseOptionalDouble(rawDiscount) ?? 0.0,
+      offerDiscount: parsedOfferDiscount,
+      couponDiscount: parsedCouponDiscount,
+      total: _parseOptionalDouble(rawTotal) ?? 0.0,
+      subtotal: _parseOptionalDouble(rawSubtotal),
+      deliveryFee: _parseOptionalDouble(rawDelivery),
+      tax: _parseOptionalDouble(rawTax),
       code: parsedCode,
       message: msg,
     );
@@ -84,7 +81,7 @@ class CartCouponResponseDto extends Equatable {
 
   Promo toPromo() {
     return Promo(
-      discountAmount: discountAmount,
+      discountAmount: couponDiscount ?? discountAmount,
       total: total,
       code: code,
     );
@@ -93,6 +90,8 @@ class CartCouponResponseDto extends Equatable {
   @override
   List<Object?> get props => [
         discountAmount,
+        offerDiscount,
+        couponDiscount,
         total,
         subtotal,
         deliveryFee,

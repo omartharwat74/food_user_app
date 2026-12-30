@@ -9,6 +9,7 @@ class CartExtraItem extends Equatable {
   final double priceAfterDiscount;
   final CartExtraOffer? offer;
   final CartExtraCategory? menuCategory;
+  final int? stockQuantity;
 
   const CartExtraItem({
     required this.id,
@@ -19,6 +20,7 @@ class CartExtraItem extends Equatable {
     required this.priceAfterDiscount,
     this.offer,
     this.menuCategory,
+    this.stockQuantity,
   });
 
   bool get hasDiscount =>
@@ -34,6 +36,7 @@ class CartExtraItem extends Equatable {
         priceAfterDiscount,
         offer,
         menuCategory,
+        stockQuantity,
       ];
 }
 

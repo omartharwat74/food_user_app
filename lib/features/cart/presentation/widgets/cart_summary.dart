@@ -12,11 +12,14 @@ class CartSummary extends StatelessWidget {
   /// Null when not priced yet (no delivery address).
   final double? delivery;
   final double tax;
+  final double offerDiscount;
+  final double couponDiscount;
   final double discount;
   final double total;
   final VoidCallback onCheckout;
   final VoidCallback onAddMore;
   final ValueChanged<String>? onApplyPromo;
+  final VoidCallback? onRemovePromo;
   final bool isUpdating;
   final bool isSelfPickup;
   final ValueChanged<bool>? onToggleSelfPickup;
@@ -28,11 +31,14 @@ class CartSummary extends StatelessWidget {
     required this.subtotal,
     required this.delivery,
     required this.tax,
+    this.offerDiscount = 0.0,
+    this.couponDiscount = 0.0,
     required this.discount,
     required this.total,
     required this.onCheckout,
     required this.onAddMore,
     this.onApplyPromo,
+    this.onRemovePromo,
     this.isUpdating = false,
     this.isSelfPickup = false,
     this.onToggleSelfPickup,
@@ -59,6 +65,7 @@ class CartSummary extends StatelessWidget {
             l10n: l10n,
             initialCode: appliedPromoCode,
             onApply: onApplyPromo,
+            onRemove: onRemovePromo,
           ),
           const SizedBox(height: 18),
           Text(
@@ -91,11 +98,27 @@ class CartSummary extends StatelessWidget {
             label: AppLocalizations.of(context)!.tax,
             value: l10n.cartPrice((tax).toFormattedPrice()),
           ),
-          const SizedBox(height: 12),
-          _SummaryRow(
-            label: l10n.orderDiscount,
-            value: l10n.cartPrice((discount).toFormattedPrice()),
-          ),
+          if (offerDiscount > 0) ...[
+            const SizedBox(height: 12),
+            _SummaryRow(
+              label: Localizations.localeOf(context).languageCode == 'ar' ? 'خصم العرض' : 'Offer Discount',
+              value: '-${l10n.cartPrice((offerDiscount).toFormattedPrice())}',
+            ),
+          ],
+          if (couponDiscount > 0) ...[
+            const SizedBox(height: 12),
+            _SummaryRow(
+              label: Localizations.localeOf(context).languageCode == 'ar' ? 'خصم الكوبون' : 'Coupon Discount',
+              value: '-${l10n.cartPrice((couponDiscount).toFormattedPrice())}',
+            ),
+          ],
+          if (offerDiscount <= 0 && couponDiscount <= 0 && discount > 0) ...[
+            const SizedBox(height: 12),
+            _SummaryRow(
+              label: l10n.orderDiscount,
+              value: l10n.cartPrice((discount).toFormattedPrice()),
+            ),
+          ],
           const SizedBox(height: 12),
           Divider(height: 1, thickness: 0.5, color: AppColors.border(context)),
           const SizedBox(height: 12),
@@ -175,11 +198,13 @@ class _DiscountBox extends StatefulWidget {
     required this.l10n,
     this.initialCode,
     this.onApply,
+    this.onRemove,
   });
 
   final AppLocalizations l10n;
   final String? initialCode;
   final ValueChanged<String>? onApply;
+  final VoidCallback? onRemove;
 
   @override
   State<_DiscountBox> createState() => _DiscountBoxState();
@@ -187,6 +212,9 @@ class _DiscountBox extends StatefulWidget {
 
 class _DiscountBoxState extends State<_DiscountBox> {
   late final TextEditingController _controller;
+
+  bool get _hasAppliedPromo =>
+      widget.initialCode != null && widget.initialCode!.trim().isNotEmpty;
 
   @override
   void initState() {
@@ -197,9 +225,12 @@ class _DiscountBoxState extends State<_DiscountBox> {
   @override
   void didUpdateWidget(covariant _DiscountBox oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialCode != oldWidget.initialCode &&
-        widget.initialCode != null) {
-      _controller.text = widget.initialCode!;
+    if (widget.initialCode != oldWidget.initialCode) {
+      if (widget.initialCode != null) {
+        _controller.text = widget.initialCode!;
+      } else {
+        _controller.clear();
+      }
     }
   }
 
@@ -211,6 +242,7 @@ class _DiscountBoxState extends State<_DiscountBox> {
 
   @override
   Widget build(BuildContext context) {
+    final hasApplied = _hasAppliedPromo;
     return Container(
       height: 40,
       padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
@@ -228,6 +260,7 @@ class _DiscountBoxState extends State<_DiscountBox> {
           Expanded(
             child: TextField(
               controller: _controller,
+              readOnly: hasApplied,
               textAlign: TextAlign.start,
               textInputAction: TextInputAction.done,
               cursorColor: AppColors.cursor(context),
@@ -248,30 +281,50 @@ class _DiscountBoxState extends State<_DiscountBox> {
             ),
           ),
           const SizedBox(width: 12),
-          GestureDetector(
-            onTap: () {
-              final code = _controller.text.trim();
-              if (code.isNotEmpty && widget.onApply != null) {
-                widget.onApply!(code);
-              }
-            },
-            child: Container(
-              padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 4),
-              decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(4),
+          if (hasApplied)
+            GestureDetector(
+              onTap: () {
+                _controller.clear();
+                widget.onRemove?.call();
+              },
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: AppColors.error.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const Icon(
+                  Icons.close_rounded,
+                  size: 16,
+                  color: AppColors.error,
+                ),
               ),
-              child: Text(
-                widget.l10n.applyButton,
-                style: AppTextStyles.textLink(context).copyWith(
-                  color: AppColors.primary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  height: 1.3,
+            )
+          else
+            GestureDetector(
+              onTap: () {
+                final code = _controller.text.trim();
+                if (code.isNotEmpty && widget.onApply != null) {
+                  widget.onApply!(code);
+                }
+              },
+              child: Container(
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 4),
+                decoration: BoxDecoration(
+                  color: AppColors.error.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  widget.l10n.applyButton,
+                  style: AppTextStyles.textLink(context).copyWith(
+                    color: AppColors.primary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    height: 1.3,
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );
